@@ -14,19 +14,36 @@ const HEADER_ALIASES = {
   sku: ['sku', 'supplier sku', 'product sku', 'seller sku'],
   productName: ['product name', 'catalog name', 'title', 'product_name', 'item name'],
   quantity: ['quantity', 'qty', 'units'],
-  status: ['reason for credit entry', 'order status', 'status', 'packet status', 'state', 'return type'],
+  status: ['live order status', 'reason for credit entry', 'order status', 'status', 'packet status', 'state', 'return type'],
   courier: ['courier', 'courier partner', 'shipping partner', 'awb partner', 'logistics partner'],
   state: ['customer state', 'buyer state', 'delivery state', 'destination state', 'ship to state'],
   sellingPrice: [
+    'total sale amount (incl. shipping & gst)',
+    'total sale amount (incl. commission & gst)',
+    'listing price (incl. taxes)',
     'supplier listed price (incl. gst + commission)',
     'supplier discounted price (incl gst and commision)',
     'selling price',
     'selling_price',
+    'sale amount',
     'price',
     'order value',
   ],
-  shipping: ['shipping charge', 'total shipping charge', 'forward shipping', 'shipping', 'shipping_fee', 'shipping fee'],
-  reverseShipping: ['reverse shipping', 'return shipping charge', 'reverse shipping charge'],
+  shipping: [
+    'shipping charge (incl. gst)',
+    'shipping charge',
+    'total shipping charge',
+    'forward shipping',
+    'shipping',
+    'shipping_fee',
+    'shipping fee',
+  ],
+  reverseShipping: [
+    'return shipping charge (incl. gst)',
+    'reverse shipping',
+    'return shipping charge',
+    'reverse shipping charge',
+  ],
   settlementAmount: ['final settlement amount', 'settlement amount', 'net settlement', 'settlement_amount'],
   bankCredit: ['bank credit', 'bank settlement', 'actual bank credit', 'credited amount', 'neft amount'],
   tds: ['tds', 'tds amount'],
@@ -97,18 +114,49 @@ async function parseReportBuffer(fileBuffer, filename = 'report.csv') {
   if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(fileBuffer);
-    const sheet = wb.worksheets[0];
-    if (!sheet || sheet.rowCount < 2) {
+
+    let chosenSheet = wb.worksheets[0];
+    let headerRowIndex = 1;
+
+    for (const ws of wb.worksheets) {
+      if (!ws || ws.rowCount < 2) continue;
+      for (let r = 1; r <= Math.min(8, ws.rowCount); r += 1) {
+        const vals = ws.getRow(r).values || [];
+        const normalizedCells = vals.map((v) => normalizeHeader(v));
+        if (
+          normalizedCells.some((c) =>
+            ['sub order no', 'suborder no', 'order id', 'supplier sku', 'sku'].includes(c)
+          )
+        ) {
+          chosenSheet = ws;
+          headerRowIndex = r;
+          break;
+        }
+      }
+      if (chosenSheet === ws && headerRowIndex >= 1) {
+        const checkVals = chosenSheet.getRow(headerRowIndex).values || [];
+        if (
+          checkVals.some((v) =>
+            ['sub order no', 'suborder no', 'order id', 'supplier sku', 'sku'].includes(normalizeHeader(v))
+          )
+        ) {
+          break;
+        }
+      }
+    }
+
+    if (!chosenSheet || chosenSheet.rowCount <= headerRowIndex) {
       throw new Error('Excel file has no data rows.');
     }
-    const headerRow = sheet.getRow(1).values;
+
+    const headerRow = chosenSheet.getRow(headerRowIndex).values;
     const headers = [];
     for (let c = 1; c < headerRow.length; c += 1) {
       headers.push(String(headerRow[c] || '').trim());
     }
     const records = [];
-    for (let r = 2; r <= sheet.rowCount; r += 1) {
-      const rowValues = sheet.getRow(r).values;
+    for (let r = headerRowIndex + 1; r <= chosenSheet.rowCount; r += 1) {
+      const rowValues = chosenSheet.getRow(r).values;
       const obj = {};
       let hasData = false;
       for (let c = 0; c < headers.length; c += 1) {

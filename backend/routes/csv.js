@@ -29,6 +29,9 @@ router.post('/upload', upload.single('file'), async (req, res) => {
     }
 
     const db = getDb();
+    if (String(req.body?.replaceExisting || '').toLowerCase() === 'true') {
+      db.exec('DELETE FROM settlements; DELETE FROM orders;');
+    }
     const result = await ingestOrdersCsv(db, req.file.buffer, {
       filename: req.file.originalname,
       defaultProductCost: req.body.defaultProductCost,
@@ -134,6 +137,20 @@ router.get('/sample', (_req, res) => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="sample-meesho-orders.csv"');
   res.send(sampleRows);
+});
+
+/**
+ * DELETE /api/csv/reset
+ * Clears uploaded orders and settlements from SQLite.
+ */
+router.delete('/reset', (_req, res) => {
+  try {
+    const db = getDb();
+    db.exec('DELETE FROM settlements; DELETE FROM orders; DELETE FROM upload_batches;');
+    return res.json({ ok: true, data: { cleared: true } });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message || 'Failed to reset reports.' });
+  }
 });
 
 module.exports = router;

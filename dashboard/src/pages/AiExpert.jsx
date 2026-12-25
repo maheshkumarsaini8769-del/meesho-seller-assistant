@@ -41,6 +41,7 @@ export function AiExpert({ backendUrl, apiKey, onToast }) {
     try {
       const formData = new FormData();
       formData.append('file', selected);
+      formData.append('replaceExisting', 'true');
       const headers = {};
       if (apiKey && apiKey.trim()) headers['x-api-key'] = apiKey.trim();
 
