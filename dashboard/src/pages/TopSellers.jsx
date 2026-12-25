@@ -67,7 +67,58 @@ export function TopSellers({ backendUrl, apiKey, onToast, onOpenSettings }) {
   const [priceRec, setPriceRec] = useState(null);
   const [recommending, setRecommending] = useState(false);
 
+  // Image Price & Demand Finder state
+  const [imgFile, setImgFile] = useState(null);
+  const [imgPreview, setImgPreview] = useState('');
+  const [imgInput, setImgInput] = useState({
+    buyCost: 180,
+    packagingCost: 15,
+    shipping: 65,
+    rtoPct: 15,
+    crrPct: 5,
+    hint: '',
+  });
+  const [imgResult, setImgResult] = useState(null);
+  const [analyzingImg, setAnalyzingImg] = useState(false);
+
   const baseUrl = backendUrl.replace(/\/+$/, '');
+
+  const runImageAnalyzer = async (e) => {
+    e.preventDefault();
+    if (!imgFile && !imgInput.hint.trim()) {
+      onToast({ variant: 'error', message: 'Please select a product image or enter a product name.' });
+      return;
+    }
+    setAnalyzingImg(true);
+    try {
+      const formData = new FormData();
+      if (imgFile) formData.append('image', imgFile);
+      formData.append('buyCost', String(imgInput.buyCost || 0));
+      formData.append('packagingCost', String(imgInput.packagingCost || 0));
+      formData.append('shipping', String(imgInput.shipping || 0));
+      formData.append('rtoPct', String(imgInput.rtoPct || 0));
+      formData.append('crrPct', String(imgInput.crrPct || 0));
+      if (imgInput.hint.trim()) formData.append('hint', imgInput.hint.trim());
+
+      const headers = {};
+      if (apiKey && apiKey.trim()) headers['x-api-key'] = apiKey.trim();
+
+      const res = await fetch(`${baseUrl}/api/top-sellers/analyze-image`, {
+        method: 'POST',
+        headers,
+        body: formData,
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json || !json.ok) {
+        throw new Error((json && json.error) || 'Failed to analyze product image.');
+      }
+      setImgResult(json.data);
+    } catch (err) {
+      onToast({ variant: 'error', message: err.message });
+    } finally {
+      setAnalyzingImg(false);
+    }
+  };
 
   const runPriceRecommender = async (e) => {
     e.preventDefault();
@@ -277,6 +328,17 @@ export function TopSellers({ backendUrl, apiKey, onToast, onOpenSettings }) {
         </button>
         <button
           type="button"
+          onClick={() => setSubTab('image')}
+          className={`px-3.5 py-1.5 rounded-sm text-sm font-medium whitespace-nowrap transition-colors ${
+            subTab === 'image'
+              ? 'bg-brand-600 text-white'
+              : 'text-neutral-700 hover:bg-neutral-100'
+          }`}
+        >
+          Image Finder
+        </button>
+        <button
+          type="button"
           onClick={() => setSubTab('url')}
           className={`px-3.5 py-1.5 rounded-sm text-sm font-medium whitespace-nowrap transition-colors ${
             subTab === 'url'
@@ -298,6 +360,281 @@ export function TopSellers({ backendUrl, apiKey, onToast, onOpenSettings }) {
           Price Recommender
         </button>
       </div>
+
+      {subTab === 'image' && (
+        <div className="space-y-4">
+          <Card>
+            <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+              <div>
+                <h2 className="text-[14px] font-semibold text-neutral-900">
+                  Product Image Price &amp; Demand Finder
+                </h2>
+                <p className="text-xs text-muted mt-0.5">
+                  Upload any product image + your buy cost to see market price, demand, best seller, and recommended selling price.
+                </p>
+              </div>
+              <Badge variant="warning" title="Market demand & competitor prices are estimated from public signals; profit math is rule-based.">
+                <Info className="w-3 h-3 mr-1" />
+                Estimated
+              </Badge>
+            </div>
+
+            <form onSubmit={runImageAnalyzer} className="space-y-4">
+              <div className="flex flex-col sm:flex-row gap-4 items-start">
+                <div className="w-full sm:w-auto flex items-center gap-3">
+                  {imgPreview ? (
+                    <img
+                      src={imgPreview}
+                      alt="Selected product"
+                      className="w-20 h-20 rounded-md border border-neutral-200 object-contain bg-neutral-50 shrink-0"
+                    />
+                  ) : null}
+                  <div className="flex-1">
+                    <label className="block text-xs font-medium text-neutral-700 mb-1">
+                      Product Image
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null;
+                        setImgFile(f);
+                        if (f) {
+                          const reader = new FileReader();
+                          reader.onload = () => setImgPreview(String(reader.result || ''));
+                          reader.readAsDataURL(f);
+                        } else {
+                          setImgPreview('');
+                        }
+                      }}
+                      className="block w-full text-xs text-neutral-700 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-sm file:border-0 file:text-xs file:font-semibold file:bg-brand-600/10 file:text-brand-600"
+                    />
+                  </div>
+                </div>
+
+                <div className="w-full sm:flex-1">
+                  <label className="block text-xs font-medium text-neutral-700 mb-1">
+                    Optional Product Name Hint
+                  </label>
+                  <input
+                    type="text"
+                    value={imgInput.hint}
+                    onChange={(e) => setImgInput((s) => ({ ...s, hint: e.target.value }))}
+                    placeholder="e.g. Cotton Printed Kurti, Wireless Earbuds"
+                    className="w-full h-9 px-3 rounded-sm border border-neutral-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-neutral-700 mb-1">
+                    Buy Cost (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={imgInput.buyCost}
+                    onChange={(e) => setImgInput((s) => ({ ...s, buyCost: Number(e.target.value) }))}
+                    className="w-full h-9 px-2.5 rounded-sm border border-neutral-200 text-sm tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-neutral-700 mb-1">
+                    Packaging (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={imgInput.packagingCost}
+                    onChange={(e) => setImgInput((s) => ({ ...s, packagingCost: Number(e.target.value) }))}
+                    className="w-full h-9 px-2.5 rounded-sm border border-neutral-200 text-sm tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-neutral-700 mb-1">
+                    Est. Shipping (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={imgInput.shipping}
+                    onChange={(e) => setImgInput((s) => ({ ...s, shipping: Number(e.target.value) }))}
+                    className="w-full h-9 px-2.5 rounded-sm border border-neutral-200 text-sm tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-neutral-700 mb-1">
+                    RTO (%)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={imgInput.rtoPct}
+                    onChange={(e) => setImgInput((s) => ({ ...s, rtoPct: Number(e.target.value) }))}
+                    className="w-full h-9 px-2.5 rounded-sm border border-neutral-200 text-sm tabular-nums"
+                  />
+                </div>
+                <div className="col-span-2 sm:col-span-1 flex items-end">
+                  <button
+                    type="submit"
+                    disabled={analyzingImg}
+                    className="w-full h-9 px-4 rounded-sm bg-brand-600 text-white text-sm font-medium hover:bg-brand-500 disabled:opacity-60 whitespace-nowrap"
+                  >
+                    {analyzingImg ? 'Analyzing...' : 'Check Price & Demand'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </Card>
+
+          {imgResult && (
+            <div className="space-y-4">
+              {/* Summary Strip */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Card className="p-4">
+                  <div className="text-xs text-muted mb-1">Detected Product</div>
+                  <div className="text-sm font-semibold text-neutral-900">
+                    {imgResult.detected?.productName}
+                  </div>
+                  <div className="text-xs text-neutral-600 mt-1">
+                    Category: {imgResult.detected?.category}
+                  </div>
+                </Card>
+
+                <Card className="p-4 tabular-nums">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs text-muted">Market Demand</span>
+                    <Badge
+                      variant={
+                        imgResult.demand?.level === 'High'
+                          ? 'success'
+                          : imgResult.demand?.level === 'Medium'
+                            ? 'warning'
+                            : 'neutral'
+                      }
+                    >
+                      {imgResult.demand?.level} Demand
+                    </Badge>
+                  </div>
+                  <div className="text-lg font-semibold text-neutral-900">
+                    ~{imgResult.demand?.avgEstDailyOrders || 0} orders/day avg
+                  </div>
+                  <div className="text-xs text-neutral-600 mt-0.5">
+                    Top listing: {(imgResult.demand?.topProductReviews || 0).toLocaleString('en-IN')} ratings
+                  </div>
+                </Card>
+
+                <Card className="p-4 tabular-nums">
+                  <div className="text-xs text-muted mb-1">Meesho Selling Range</div>
+                  <div className="text-lg font-semibold text-neutral-900">
+                    ₹{imgResult.marketSummary?.minPrice} – ₹{imgResult.marketSummary?.maxPrice}
+                  </div>
+                  <div className="text-xs text-neutral-600 mt-0.5">
+                    Median Market Price: ₹{imgResult.marketSummary?.medianPrice}
+                  </div>
+                </Card>
+              </div>
+
+              {/* Recommended Price + 3 Options */}
+              <Card className="p-4">
+                <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+                  <h3 className="text-sm font-semibold text-neutral-900">
+                    Recommended Selling Prices (Your Buy Cost: ₹{imgInput.buyCost})
+                  </h3>
+                  <span className="text-xs font-semibold text-success-600 tabular-nums">
+                    Best Pick: Sell at ₹{imgResult.recommended?.sellingPrice} → Profit ₹{imgResult.recommended?.expectedProfit} ({imgResult.recommended?.marginPct}%)
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
+                  {(imgResult.priceOptions || []).map((opt) => (
+                    <div
+                      key={opt.label}
+                      className={`p-3 rounded-sm border ${
+                        opt.sellingPrice === imgResult.recommended?.sellingPrice
+                          ? 'border-brand-600 bg-brand-600/5'
+                          : 'border-neutral-200 bg-neutral-50'
+                      }`}
+                    >
+                      <div className="text-xs font-medium text-neutral-700">{opt.label}</div>
+                      <div className="text-xl font-semibold text-neutral-900 mt-1">
+                        ₹{opt.sellingPrice}
+                      </div>
+                      <div
+                        className={`text-xs font-semibold mt-1 ${
+                          opt.expectedProfit >= 0 ? 'text-success-600' : 'text-danger-600'
+                        }`}
+                      >
+                        Net Profit: ₹{opt.expectedProfit} ({opt.marginPct}%)
+                      </div>
+                      <div className="text-[11px] text-muted mt-0.5">
+                        RTO/CRR Risk: ₹{opt.expectedReturnLoss}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+
+              {/* Best Seller + Top Matched Competitors */}
+              {imgResult.bestSeller && (
+                <Card className="p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-sm font-semibold text-neutral-900">
+                      Best Seller &amp; Top Competitors
+                    </h3>
+                    <Badge variant="warning">
+                      <Info className="w-3 h-3 mr-1" />
+                      Estimated
+                    </Badge>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {(imgResult.competitors || []).map((c, idx) => (
+                      <div
+                        key={c.sellerName + idx}
+                        className="p-3 rounded-sm border border-neutral-200 flex gap-3 items-start"
+                      >
+                        {c.image && (
+                          <img
+                            src={c.image}
+                            alt={c.sellerName}
+                            className="w-16 h-16 rounded border border-neutral-200 object-contain bg-neutral-50 shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1 tabular-nums">
+                          <div className="text-[11px] font-semibold text-brand-600">
+                            {idx === 0 ? '#1 Best Seller' : `#${idx + 1} Competitor`}
+                          </div>
+                          <div className="text-xs font-semibold text-neutral-900 line-clamp-2">
+                            {c.topProducts?.[0] || c.sellerName}
+                          </div>
+                          <div className="text-xs text-neutral-700 mt-1">
+                            ₹{c.avgPrice} · {c.rating}/5 ({Number(c.ratingCount || 0).toLocaleString('en-IN')})
+                          </div>
+                          <div className="flex items-center justify-between mt-1 text-[11px] text-muted">
+                            <span>Est. ~{c.estDailyOrders || 0}/day</span>
+                            {c.productUrl && (
+                              <a
+                                href={c.productUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-brand-600 hover:underline"
+                              >
+                                View
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
 
       {subTab === 'url' && (

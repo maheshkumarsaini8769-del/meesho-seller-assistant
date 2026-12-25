@@ -75,9 +75,10 @@ function getGeminiModels() {
   return [...new Set(candidates)];
 }
 
-async function requestGemini(apiKey, prompt, { jsonMode = false } = {}) {
+async function requestGemini(apiKey, prompt, { jsonMode = false, inlineParts = [] } = {}) {
   const models = getGeminiModels();
   let lastError = null;
+  const parts = [{ text: prompt }, ...inlineParts];
 
   for (const model of models) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -91,7 +92,7 @@ async function requestGemini(apiKey, prompt, { jsonMode = false } = {}) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
+        contents: [{ parts }],
         generationConfig,
       }),
     });
@@ -271,9 +272,67 @@ async function answerBusinessQuestion({ question, dbContext, provider = 'gemini'
   return { answer: answer.trim(), groundedOrders: dbContext?.summary?.totalOrders || 0 };
 }
 
+/**
+ * Identifies product name, Meesho category, and search query from an uploaded product image.
+ * Never used for money math.
+ */
+async function identifyProductFromImage({ buffer, mimeType = 'image/jpeg', hint = '', apiKey } = {}) {
+  const cleanHint = String(hint || '').trim();
+  const resolvedKey = (apiKey && String(apiKey).trim()) || process.env.GEMINI_API_KEY || '';
+
+  const fallback = () => ({
+    productName: cleanHint || 'Women Kurti',
+    category: cleanHint || 'Women Kurtis',
+    searchQuery: cleanHint || 'Women Kurtis',
+    keyAttributes: [],
+    source: cleanHint ? 'user-hint' : 'default-fallback',
+  });
+
+  if (!resolvedKey || !buffer) {
+    return fallback();
+  }
+
+  const prompt = [
+    'Identify this ecommerce product image for Meesho India.',
+    cleanHint ? `Seller hint: ${cleanHint}` : '',
+    'Return ONLY valid JSON with these keys:',
+    '- "productName": short product name (3 to 6 words)',
+    '- "category": best matching Meesho category (e.g. "Women Kurtis", "Sarees", "Home & Kitchen", "Men T-Shirts", "Jewellery", "Footwear", "Electronics")',
+    '- "searchQuery": concise 2-4 word Meesho search keyword to find identical/similar products',
+    '- "keyAttributes": array of 2-4 short tags (color, fabric/material, style)',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  try {
+    const raw = await requestGemini(resolvedKey, prompt, {
+      jsonMode: true,
+      inlineParts: [
+        {
+          inlineData: {
+            mimeType: mimeType || 'image/jpeg',
+            data: buffer.toString('base64'),
+          },
+        },
+      ],
+    });
+    const parsed = extractJsonObject(raw);
+    return {
+      productName: String(parsed?.productName || cleanHint || 'Product').trim(),
+      category: String(parsed?.category || cleanHint || 'Women Kurtis').trim(),
+      searchQuery: String(parsed?.searchQuery || parsed?.productName || cleanHint || 'Women Kurtis').trim(),
+      keyAttributes: Array.isArray(parsed?.keyAttributes) ? parsed.keyAttributes.slice(0, 5) : [],
+      source: 'gemini-vision',
+    };
+  } catch {
+    return fallback();
+  }
+}
+
 module.exports = {
   generateListingCopy,
   answerBusinessQuestion,
+  identifyProductFromImage,
   clampTitle,
   extractJsonObject,
   normalizeListingPayload,

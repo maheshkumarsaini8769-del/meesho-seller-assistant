@@ -1,4 +1,5 @@
 const express = require('express');
+const multer = require('multer');
 const { getDb } = require('../db');
 const {
   getCachedCategory,
@@ -8,8 +9,13 @@ const {
 const { fetchTopSellers, analyzeProductUrl } = require('../services/scraperService');
 const { recordAndComputeVelocity } = require('../services/velocityService');
 const { calculateProfit } = require('../services/profitEngine');
+const { identifyProductFromImage } = require('../services/aiService');
 
 const router = express.Router();
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+});
 
 // Minimum 10s throttle on manual refresh button per category
 const REFRESH_THROTTLE_MS = 10 * 1000;
@@ -292,6 +298,144 @@ router.post('/analyze-url', async (req, res) => {
       ok: false,
       code: err.code || 'URL_ANALYSIS_ERROR',
       error: err.message || 'Failed to analyze product URL.',
+    });
+  }
+});
+
+/**
+ * POST /api/top-sellers/analyze-image
+ * Identifies a product from its image, fetches market competitors (cached 24h),
+ * estimates demand + best seller, and recommends rule-based selling prices for a given buyCost.
+ */
+router.post('/analyze-image', upload.single('image'), async (req, res) => {
+  try {
+    const buyCost = Number(req.body?.buyCost || 0);
+    const packagingCost = Number(req.body?.packagingCost ?? 15);
+    const shipping = Number(req.body?.shipping ?? 65);
+    const rtoPct = Number(req.body?.rtoPct ?? 15);
+    const crrPct = Number(req.body?.crrPct ?? 5);
+    const gstPct = Number(req.body?.gstPct ?? 18);
+    const hint = String(req.body?.hint || '').trim();
+
+    if (!req.file && !hint) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Please upload a product image or enter a product name hint.',
+      });
+    }
+
+    const detected = await identifyProductFromImage({
+      buffer: req.file?.buffer,
+      mimeType: req.file?.mimetype,
+      hint,
+    });
+
+    const db = getDb();
+    const provider = req.body?.provider || req.header('x-scraper-provider') || 'apify';
+    const apiKey = req.header('x-scraper-key') || '';
+    const actorId = req.header('x-apify-actor') || '';
+
+    const searchKey = detected.searchQuery || detected.category || 'Women Kurtis';
+    const cacheKey = `img:${searchKey.toLowerCase()}`;
+    let payload = null;
+    const cached = getCachedCategory(db, cacheKey);
+    if (cached) {
+      payload = cached.payload;
+    } else {
+      try {
+        payload = await fetchTopSellers({ category: searchKey, provider, apiKey, actorId });
+        if ((!payload?.sellers || payload.sellers.length < 3) && detected.category && detected.category !== searchKey) {
+          const catPayload = await fetchTopSellers({ category: detected.category, provider, apiKey, actorId });
+          if (catPayload?.sellers?.length) payload = catPayload;
+        }
+        setCachedCategory(db, cacheKey, provider, payload);
+      } catch (err) {
+        const fallbackCache = getCachedCategory(db, detected.category.toLowerCase());
+        if (fallbackCache) {
+          payload = fallbackCache.payload;
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    const sellers = Array.isArray(payload?.sellers) ? payload.sellers : [];
+    const prices = sellers.map((s) => Number(s.avgPrice || 0)).filter((p) => p > 0).sort((a, b) => a - b);
+    const minMarketPrice = prices.length ? prices[0] : Math.round(buyCost * 1.4) || 299;
+    const maxMarketPrice = prices.length ? prices[prices.length - 1] : Math.round(buyCost * 2.2) || 699;
+    const medianMarketPrice = prices.length ? prices[Math.floor(prices.length / 2)] : Math.round((minMarketPrice + maxMarketPrice) / 2);
+
+    const dailyOrdersList = sellers.map((s) => Number(s.estDailyOrders || 0)).filter((n) => n > 0);
+    const avgDailyOrders = dailyOrdersList.length
+      ? Math.round(dailyOrdersList.reduce((a, b) => a + b, 0) / dailyOrdersList.length)
+      : 0;
+    const maxReviews = sellers.reduce((m, s) => Math.max(m, Number(s.ratingCount || s.reviewCount || 0)), 0);
+
+    let demandLevel = 'Low';
+    if (avgDailyOrders >= 40 || maxReviews >= 5000) demandLevel = 'High';
+    else if (avgDailyOrders >= 10 || maxReviews >= 500) demandLevel = 'Medium';
+
+    const bestSeller = sellers[0] || null;
+
+    // Rule-based selling price options grounded in buyCost + shipping + RTO/CRR
+    const minViablePrice = Math.max(99, Math.round(buyCost + packagingCost + shipping + (shipping * gstPct) / 100 + 25));
+    const candidatePrices = [
+      { label: 'Competitive (Beat Market)', price: Math.max(minViablePrice, Math.round(medianMarketPrice * 0.92)) },
+      { label: 'Recommended (Balanced)', price: Math.max(minViablePrice + 15, Math.round(medianMarketPrice * 0.98)) },
+      { label: 'High Margin', price: Math.max(minViablePrice + 40, Math.round(medianMarketPrice * 1.12)) },
+    ];
+
+    const priceOptions = candidatePrices.map((opt) => {
+      const calc = calculateProfit({
+        sellingPrice: opt.price,
+        productCost: buyCost,
+        packagingCost,
+        shipping,
+        commissionPct: 0,
+        gstPct,
+        rtoPct,
+        crrPct,
+      });
+      return {
+        label: opt.label,
+        sellingPrice: opt.price,
+        expectedProfit: calc.profit,
+        marginPct: calc.marginPct,
+        totalDeductions: calc.totalDeductions,
+        expectedReturnLoss: calc.expectedReturnLoss,
+      };
+    });
+
+    const recommended =
+      priceOptions.find((o) => o.label.startsWith('Recommended') && o.expectedProfit > 0) ||
+      priceOptions.reduce((a, b) => (b.expectedProfit > a.expectedProfit ? b : a), priceOptions[0]);
+
+    return res.json({
+      ok: true,
+      data: {
+        detected,
+        marketSummary: {
+          competitorCount: sellers.length,
+          minPrice: minMarketPrice,
+          medianPrice: medianMarketPrice,
+          maxPrice: maxMarketPrice,
+        },
+        demand: {
+          level: demandLevel,
+          avgEstDailyOrders: avgDailyOrders,
+          topProductReviews: maxReviews,
+        },
+        bestSeller,
+        recommended,
+        priceOptions,
+        competitors: sellers.slice(0, 6),
+        isEstimated: true,
+      },
+    });
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err.message || 'Failed to analyze product image.',
     });
   }
 });
