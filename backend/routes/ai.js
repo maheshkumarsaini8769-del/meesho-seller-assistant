@@ -45,8 +45,30 @@ router.post('/chat', async (req, res) => {
     const recon = getReconciliationReport(db);
     const logistics = getLogisticsAnalytics(db);
 
+    const latestRow = db.prepare(`SELECT MAX(order_date) AS latestDate FROM orders`).get();
+    const latestDate = latestRow?.latestDate || null;
+    const latestDateTopSkus = latestDate
+      ? db
+          .prepare(
+            `SELECT sku, MAX(product_name) AS productName, SUM(quantity) AS units, ROUND(SUM(selling_price * quantity), 2) AS revenue
+             FROM orders
+             WHERE order_date = ?
+             GROUP BY sku
+             ORDER BY units DESC
+             LIMIT 5`
+          )
+          .all(latestDate)
+      : [];
+
     const dbContext = {
       summary: pnl.summary,
+      topSellingByUnitsSkus: [...pnl.rows]
+        .sort((a, b) => (b.unitsSold || 0) - (a.unitsSold || 0))
+        .slice(0, 5),
+      latestDateSales: {
+        latestDate,
+        topSkus: latestDateTopSkus,
+      },
       topLossOrLowestSkus: pnl.rows.slice(0, 5),
       topProfitableSkus: [...pnl.rows].sort((a, b) => b.estimatedProfit - a.estimatedProfit).slice(0, 5),
       reconciliationSummary: recon.summary,

@@ -10,6 +10,7 @@
     "https://supplier.meesho.com/*",
     "https://www.meesho.com/*",
     "https://meesho.com/*",
+    "https://meesho-seller-backend.onrender.com/*",
     "http://localhost:8787/*"
   ],
   "background": {

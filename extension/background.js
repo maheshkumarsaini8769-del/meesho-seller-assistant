@@ -20,7 +20,7 @@ const DEFAULT_SETTINGS = {
   adSpend: 0,
   rtoPct: 15,
   crrPct: 5,
-  backendUrl: 'http://localhost:8787',
+  backendUrl: 'https://meesho-seller-backend.onrender.com',
   apiKey: '',
 };
 

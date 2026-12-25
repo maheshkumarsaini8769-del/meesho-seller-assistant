@@ -8,7 +8,7 @@ const DEFAULTS = {
   adSpend: 0,
   rtoPct: 15,
   crrPct: 5,
-  backendUrl: 'http://localhost:8787',
+  backendUrl: 'https://meesho-seller-backend.onrender.com',
   tplHsn: '6204',
   tplGst: '5',
   tplWeight: '250',
