@@ -240,6 +240,7 @@ export default function App() {
               backendUrl={backendUrl}
               apiKey={apiKey}
               onToast={handleToast}
+              onOpenUpload={() => handleSelectPage('pnl')}
             />
           )}
 

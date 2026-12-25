@@ -24,10 +24,11 @@ export function Topbar({ title, user, onOpenUpload, onOpenSettings, onLogout }) 
             type="button"
             onClick={onOpenUpload}
             aria-label="Upload reports"
-            className="hidden sm:inline-flex items-center gap-2 h-9 px-3.5 rounded-sm border border-neutral-300 bg-white text-[13px] font-medium text-neutral-900 hover:bg-neutral-100 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-brand-500"
+            className="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3.5 rounded-sm border border-neutral-300 bg-white text-[13px] font-medium text-neutral-900 hover:bg-neutral-100 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-brand-500"
           >
             <UploadCloud className="w-4 h-4 text-neutral-700" />
-            <span>Upload Report</span>
+            <span className="hidden sm:inline">Upload Report</span>
+            <span className="sm:hidden">Upload</span>
           </button>
         )}
 

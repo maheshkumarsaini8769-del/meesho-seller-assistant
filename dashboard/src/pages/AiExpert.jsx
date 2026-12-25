@@ -5,6 +5,7 @@ import {
   ShieldAlert,
   CheckCircle2,
   AlertTriangle,
+  UploadCloud,
 } from 'lucide-react';
 import { Card } from '../components/Card';
 import { Badge } from '../components/Badge';
@@ -16,7 +17,7 @@ const QUICK_QUESTIONS = [
   'Are there any pending or mismatched bank settlements?',
 ];
 
-export function AiExpert({ backendUrl, apiKey, onToast }) {
+export function AiExpert({ backendUrl, apiKey, onToast, onOpenUpload }) {
   const [tab, setTab] = useState('chat');
 
   // Chat state
@@ -143,14 +144,26 @@ export function AiExpert({ backendUrl, apiKey, onToast }) {
 
       {tab === 'chat' ? (
         <Card className="max-w-4xl">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div className="flex items-center gap-2">
               <MessageSquareText className="w-4 h-4 text-brand-600" />
               <h2 className="text-[14px] font-semibold text-neutral-900">
                 Business Assistant
               </h2>
             </div>
-            <Badge variant="neutral">Based on uploaded reports</Badge>
+            <div className="flex items-center gap-2">
+              {onOpenUpload && (
+                <button
+                  type="button"
+                  onClick={onOpenUpload}
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-sm border border-neutral-300 bg-white text-xs font-medium text-neutral-900 hover:bg-neutral-100 transition-colors"
+                >
+                  <UploadCloud className="w-3.5 h-3.5 text-brand-600" />
+                  <span>Upload CSV / Excel</span>
+                </button>
+              )}
+              <Badge variant="neutral">Based on uploaded reports</Badge>
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-2 mb-4">
