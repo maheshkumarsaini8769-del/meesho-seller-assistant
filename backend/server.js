@@ -14,8 +14,11 @@ const app = express();
 const PORT = Number(process.env.PORT) || 8787;
 const API_KEY = process.env.API_KEY ? process.env.API_KEY.trim() : '';
 
-// Allow Chrome extension (chrome-extension://*) and configured dashboard origins
-const configuredOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:3000')
+// Allow Chrome extension (chrome-extension://*), Vercel deployments, and configured dashboard origins
+const configuredOrigins = (
+  process.env.CORS_ORIGINS ||
+  'http://localhost:5173,http://localhost:3000,https://dashboard-phi-ten-70.vercel.app'
+)
   .split(',')
   .map((o) => o.trim())
   .filter(Boolean);
@@ -25,6 +28,7 @@ app.use(
     origin(origin, callback) {
       if (!origin) return callback(null, true);
       if (origin.startsWith('chrome-extension://')) return callback(null, true);
+      if (/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)) return callback(null, true);
       if (configuredOrigins.includes('*') || configuredOrigins.includes(origin)) {
         return callback(null, true);
       }
