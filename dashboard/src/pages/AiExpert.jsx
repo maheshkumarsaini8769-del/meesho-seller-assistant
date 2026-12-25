@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   MessageSquareText,
   Send,
@@ -17,8 +17,10 @@ const QUICK_QUESTIONS = [
   'Are there any pending or mismatched bank settlements?',
 ];
 
-export function AiExpert({ backendUrl, apiKey, onToast, onOpenUpload }) {
+export function AiExpert({ backendUrl, apiKey, onToast }) {
   const [tab, setTab] = useState('chat');
+  const fileInputRef = useRef(null);
+  const [uploading, setUploading] = useState(false);
 
   // Chat state
   const [question, setQuestion] = useState('');
@@ -29,6 +31,39 @@ export function AiExpert({ backendUrl, apiKey, onToast, onOpenUpload }) {
     },
   ]);
   const [asking, setAsking] = useState(false);
+
+  const handleFileUpload = async (e) => {
+    const selected = e.target.files?.[0];
+    e.target.value = '';
+    if (!selected) return;
+
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', selected);
+      const headers = {};
+      if (apiKey && apiKey.trim()) headers['x-api-key'] = apiKey.trim();
+
+      const res = await fetch(`${backendUrl.replace(/\/+$/, '')}/api/csv/upload`, {
+        method: 'POST',
+        headers,
+        body: formData,
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json || !json.ok) {
+        throw new Error((json && json.error) || `Upload failed (${res.status})`);
+      }
+
+      const info = json.data || {};
+      const msg = `Uploaded "${selected.name}": ${info.processedRows || 0} rows processed (${info.reportType || 'orders'}). Ab aap apna sawal puch sakte hain!`;
+      setMessages((prev) => [...prev, { role: 'assistant', text: msg }]);
+      onToast?.('success', `Uploaded ${info.processedRows || 0} rows from ${selected.name}.`);
+    } catch (err) {
+      onToast?.('error', err.message || 'Failed to upload CSV/Excel.');
+    } finally {
+      setUploading(false);
+    }
+  };
 
   // Health Audit state
   const [auditInput, setAuditInput] = useState({
@@ -152,16 +187,21 @@ export function AiExpert({ backendUrl, apiKey, onToast, onOpenUpload }) {
               </h2>
             </div>
             <div className="flex items-center gap-2">
-              {onOpenUpload && (
-                <button
-                  type="button"
-                  onClick={onOpenUpload}
-                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-sm border border-neutral-300 bg-white text-xs font-medium text-neutral-900 hover:bg-neutral-100 transition-colors"
-                >
-                  <UploadCloud className="w-3.5 h-3.5 text-brand-600" />
-                  <span>Upload CSV / Excel</span>
-                </button>
-              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                onChange={handleFileUpload}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-sm border border-neutral-300 bg-white text-xs font-medium text-neutral-900 hover:bg-neutral-100 transition-colors disabled:opacity-60"
+              >
+                <UploadCloud className="w-3.5 h-3.5 text-brand-600" />
+                <span>{uploading ? 'Uploading...' : 'Upload CSV / Excel'}</span>
+              </button>
               <Badge variant="neutral">Based on uploaded reports</Badge>
             </div>
           </div>
