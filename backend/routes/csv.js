@@ -30,7 +30,7 @@ router.post('/upload', upload.single('file'), async (req, res) => {
 
     const db = getDb();
     if (String(req.body?.replaceExisting || '').toLowerCase() === 'true') {
-      db.exec('DELETE FROM settlements; DELETE FROM orders;');
+      db.exec('DELETE FROM orders;');
     }
     const result = await ingestOrdersCsv(db, req.file.buffer, {
       filename: req.file.originalname,
@@ -146,7 +146,7 @@ router.get('/sample', (_req, res) => {
 router.delete('/reset', (_req, res) => {
   try {
     const db = getDb();
-    db.exec('DELETE FROM settlements; DELETE FROM orders; DELETE FROM upload_batches;');
+    db.exec('DELETE FROM orders;');
     return res.json({ ok: true, data: { cleared: true } });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message || 'Failed to reset reports.' });
