@@ -15,8 +15,13 @@ import { Settings } from './pages/Settings';
 import { AiExpert } from './pages/AiExpert';
 import { LandingAuth } from './pages/LandingAuth';
 
+const IS_LOCALHOST =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
 const DEFAULT_BACKEND_URL =
-  import.meta.env.VITE_BACKEND_URL || 'http://localhost:8787';
+  import.meta.env.VITE_BACKEND_URL ||
+  (IS_LOCALHOST ? 'http://localhost:8787' : 'https://meesho-seller-backend.onrender.com');
 
 const VALID_PAGES = new Set(ALL_NAV_ITEMS.map((n) => n.id));
 
@@ -32,9 +37,14 @@ export default function App() {
   const [activePage, setActivePage] = useState(getInitialPage);
   const [collapsed, setCollapsed] = useState(false);
   const [toast, setToast] = useState(null);
-  const [backendUrl, setBackendUrl] = useState(
-    () => localStorage.getItem('meesho_backend_url') || DEFAULT_BACKEND_URL
-  );
+  const [backendUrl, setBackendUrl] = useState(() => {
+    const saved = localStorage.getItem('meesho_backend_url');
+    if (!saved) return DEFAULT_BACKEND_URL;
+    if (!IS_LOCALHOST && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(saved)) {
+      return DEFAULT_BACKEND_URL;
+    }
+    return saved;
+  });
   const [apiKey, setApiKey] = useState(
     () => localStorage.getItem('meesho_api_key') || ''
   );
