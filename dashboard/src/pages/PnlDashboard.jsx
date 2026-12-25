@@ -396,7 +396,6 @@ export function PnlDashboard({ backendUrl, apiKey, onToast }) {
           >
             <input
               type="file"
-              accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               onChange={(e) => setFile(e.target.files?.[0] || null)}
               className="block w-full text-sm text-neutral-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-sm file:border-0 file:text-xs file:font-semibold file:bg-brand-600/10 file:text-brand-600 hover:file:bg-brand-600/20"
             />
