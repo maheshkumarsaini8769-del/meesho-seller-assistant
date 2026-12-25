@@ -65,29 +65,49 @@ function buildPrompt({ productSummary, category, attributes }) {
     .join('\n');
 }
 
-async function callGemini(apiKey, prompt) {
-  const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.5,
-        responseMimeType: 'application/json',
-      },
-    }),
-  });
+function getGeminiModels() {
+  const candidates = [
+    process.env.GEMINI_MODEL,
+    'gemini-2.5-flash',
+    'gemini-2.0-flash',
+    'gemini-1.5-flash',
+  ].filter(Boolean);
+  return [...new Set(candidates)];
+}
 
-  const json = await res.json().catch(() => null);
-  if (!res.ok) {
-    const msg = json?.error?.message || `Gemini API HTTP ${res.status}`;
-    throw new Error(msg);
+async function requestGemini(apiKey, prompt, { jsonMode = false } = {}) {
+  const models = getGeminiModels();
+  let lastError = null;
+
+  for (const model of models) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const generationConfig = jsonMode
+      ? { temperature: 0.5, responseMimeType: 'application/json' }
+      : { temperature: 0.4 };
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig,
+      }),
+    });
+
+    const json = await res.json().catch(() => null);
+    if (res.ok) {
+      return json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    }
+    lastError = new Error(json?.error?.message || `Gemini API HTTP ${res.status}`);
   }
-  const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+
+  throw lastError || new Error('Gemini API request failed.');
+}
+
+async function callGemini(apiKey, prompt) {
+  const text = await requestGemini(apiKey, prompt, { jsonMode: true });
   return normalizeListingPayload(extractJsonObject(text));
 }
 
@@ -146,23 +166,7 @@ async function generateListingCopy({ provider = 'gemini', apiKey, productSummary
 }
 
 async function callGeminiText(apiKey, prompt) {
-  const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.4 },
-    }),
-  });
-  const json = await res.json().catch(() => null);
-  if (!res.ok) {
-    throw new Error(json?.error?.message || `Gemini API HTTP ${res.status}`);
-  }
-  return json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  return requestGemini(apiKey, prompt, { jsonMode: false });
 }
 
 async function callGroqText(apiKey, prompt) {
@@ -188,6 +192,35 @@ async function callGroqText(apiKey, prompt) {
   return json?.choices?.[0]?.message?.content || '';
 }
 
+function buildDbFallbackAnswer(dbContext) {
+  const totalOrders = dbContext?.summary?.totalOrders || 0;
+  if (totalOrders === 0) {
+    return 'Abhi aapke account me koi CSV/Excel order report uploaded nahi hai (0 orders). Pehle Products / Upload Report me apni Meesho Orders ya Payments CSV upload karein, phir main aapke top-selling, loss-making, aur daily sales ke exact numbers bata paunga.';
+  }
+
+  const lines = [`Uploaded report summary (${totalOrders} orders):`];
+  const latest = dbContext?.latestDateSales;
+  if (latest?.latestDate && latest?.topSkus?.length) {
+    const topToday = latest.topSkus[0];
+    lines.push(
+      `• Latest date (${latest.latestDate}) highest selling: ${topToday.sku} (${topToday.units} units, ₹${topToday.revenue}).`
+    );
+  }
+  const topSelling = dbContext?.topSellingByUnitsSkus?.[0];
+  if (topSelling) {
+    lines.push(
+      `• Overall highest selling SKU: ${topSelling.sku} (${topSelling.unitsSold} units sold, Net Profit ₹${topSelling.estimatedProfit}).`
+    );
+  }
+  const topLoss = dbContext?.topLossOrLowestSkus?.[0];
+  if (topLoss) {
+    lines.push(
+      `• Lowest/Loss SKU: ${topLoss.sku} (Est. Profit ₹${topLoss.estimatedProfit}, CRR ${topLoss.crrPct ?? 0}%).`
+    );
+  }
+  return lines.join('\n');
+}
+
 /**
  * Answers seller business questions grounded strictly in uploaded DB analytics.
  */
@@ -196,14 +229,8 @@ async function answerBusinessQuestion({ question, dbContext, provider = 'gemini'
     throw new Error('Question is required.');
   }
 
-  const resolvedKey =
-    (apiKey && String(apiKey).trim()) ||
-    (provider === 'groq' ? process.env.GROQ_API_KEY : process.env.GEMINI_API_KEY) ||
-    '';
-
-  if (!resolvedKey) {
-    throw new Error(`Missing ${provider === 'groq' ? 'Groq' : 'Gemini'} API key in backend .env.`);
-  }
+  const geminiKey = (provider !== 'groq' && apiKey && String(apiKey).trim()) || process.env.GEMINI_API_KEY || '';
+  const groqKey = (provider === 'groq' && apiKey && String(apiKey).trim()) || process.env.GROQ_API_KEY || '';
 
   const prompt = [
     'You are a Meesho Seller Business Analyst.',
@@ -216,10 +243,30 @@ async function answerBusinessQuestion({ question, dbContext, provider = 'gemini'
     `SELLER QUESTION: ${question}`,
   ].join('\n');
 
-  const answer =
-    provider === 'groq'
-      ? await callGroqText(resolvedKey, prompt)
-      : await callGeminiText(resolvedKey, prompt);
+  let answer = '';
+  if (provider === 'groq' && groqKey) {
+    try {
+      answer = await callGroqText(groqKey, prompt);
+    } catch {
+      answer = '';
+    }
+  } else if (geminiKey) {
+    try {
+      answer = await callGeminiText(geminiKey, prompt);
+    } catch {
+      if (groqKey) {
+        try {
+          answer = await callGroqText(groqKey, prompt);
+        } catch {
+          answer = '';
+        }
+      }
+    }
+  }
+
+  if (!answer || !answer.trim()) {
+    answer = buildDbFallbackAnswer(dbContext);
+  }
 
   return { answer: answer.trim(), groundedOrders: dbContext?.summary?.totalOrders || 0 };
 }
