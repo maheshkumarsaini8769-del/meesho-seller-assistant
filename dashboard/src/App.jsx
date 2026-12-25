@@ -1,0 +1,274 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { Layers, UploadCloud } from 'lucide-react';
+import { Sidebar, ALL_NAV_ITEMS } from './components/Sidebar';
+import { BottomNav } from './components/BottomNav';
+import { Topbar } from './components/Topbar';
+import { Toast } from './components/Toast';
+import { Card } from './components/Card';
+import { EmptyState } from './components/EmptyState';
+import { ProfitCalculator } from './pages/ProfitCalculator';
+import { PnlDashboard } from './pages/PnlDashboard';
+import { ListingBuilder } from './pages/ListingBuilder';
+import { ImageOptimizer } from './pages/ImageOptimizer';
+import { TopSellers } from './pages/TopSellers';
+import { Settings } from './pages/Settings';
+import { AiExpert } from './pages/AiExpert';
+import { LandingAuth } from './pages/LandingAuth';
+
+const DEFAULT_BACKEND_URL =
+  import.meta.env.VITE_BACKEND_URL || 'http://localhost:8787';
+
+const VALID_PAGES = new Set(ALL_NAV_ITEMS.map((n) => n.id));
+
+function getInitialPage() {
+  const hash = window.location.hash.replace(/^#/, '');
+  if (VALID_PAGES.has(hash)) return hash;
+  const saved = localStorage.getItem('meesho_active_page');
+  if (saved && VALID_PAGES.has(saved)) return saved;
+  return 'dashboard';
+}
+
+export default function App() {
+  const [activePage, setActivePage] = useState(getInitialPage);
+  const [collapsed, setCollapsed] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [backendUrl, setBackendUrl] = useState(
+    () => localStorage.getItem('meesho_backend_url') || DEFAULT_BACKEND_URL
+  );
+  const [apiKey, setApiKey] = useState(
+    () => localStorage.getItem('meesho_api_key') || ''
+  );
+  const [authUser, setAuthUser] = useState(() => {
+    try {
+      const raw = localStorage.getItem('meesho_auth_user');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const handleSelectPage = useCallback((pageId) => {
+    if (!VALID_PAGES.has(pageId)) return;
+    setActivePage(pageId);
+    localStorage.setItem('meesho_active_page', pageId);
+    window.history.replaceState(null, '', `#${pageId}`);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const hash = window.location.hash.replace(/^#/, '');
+      if (VALID_PAGES.has(hash)) {
+        setActivePage(hash);
+        localStorage.setItem('meesho_active_page', hash);
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const handleToast = useCallback((nextToast) => {
+    setToast(nextToast);
+  }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const sync = () => setCollapsed(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  // Handle ?pair=XXXXXX, ?shared=file, ?shared=url from QR / Web Share Target
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const pairCode = params.get('pair');
+    const sharedType = params.get('shared');
+    const base = backendUrl.replace(/\/+$/, '');
+
+    if (pairCode && /^\d{6}$/.test(pairCode)) {
+      fetch(`${base}/api/sync/pair`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pairingCode: pairCode }),
+      })
+        .then((r) => r.json())
+        .then((json) => {
+          if (json && json.ok) {
+            localStorage.setItem('meesho_sync_token', json.data.sessionToken);
+            handleToast({ variant: 'success', message: 'Device paired via QR code.' });
+          }
+        })
+        .catch(() => {});
+      window.history.replaceState({}, '', '/');
+    }
+
+    if (sharedType === 'file' && 'caches' in window) {
+      caches.open('meesho-seller-share-v1').then(async (cache) => {
+        const res = await cache.match('/shared-report');
+        if (!res) return;
+        const blob = await res.blob();
+        const filename = res.headers.get('X-Shared-Filename') || 'shared-report.csv';
+        const fd = new FormData();
+        fd.append('file', blob, filename);
+        const up = await fetch(`${base}/api/csv/upload`, { method: 'POST', body: fd });
+        const json = await up.json().catch(() => null);
+        await cache.delete('/shared-report');
+        if (up.ok && json && json.ok) {
+          setActivePage('pnl');
+          handleToast({
+            variant: 'success',
+            message: `Imported ${json.data.processedRows} shared rows (${json.data.reportType}).`,
+          });
+        }
+      });
+      window.history.replaceState({}, '', '/');
+    }
+
+    if (sharedType === 'url' && 'caches' in window) {
+      caches.open('meesho-seller-share-v1').then(async (cache) => {
+        const res = await cache.match('/shared-url');
+        if (!res) return;
+        const urlText = await res.text();
+        await cache.delete('/shared-url');
+        if (urlText) {
+          sessionStorage.setItem('meesho_shared_url', urlText.trim());
+          setActivePage('top-sellers');
+        }
+      });
+      window.history.replaceState({}, '', '/');
+    }
+  }, [backendUrl, handleToast]);
+
+  const currentNav = ALL_NAV_ITEMS.find((n) => n.id === activePage) || ALL_NAV_ITEMS[0];
+
+  const handleAuthSuccess = ({ token, user }) => {
+    localStorage.setItem('meesho_auth_token', token);
+    localStorage.setItem('meesho_auth_user', JSON.stringify(user));
+    setAuthUser(user);
+    handleToast({ variant: 'success', message: `Signed in as ${user.email}` });
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('meesho_auth_token');
+    localStorage.removeItem('meesho_auth_user');
+    setAuthUser(null);
+  };
+
+  if (!authUser) {
+    return (
+      <>
+        <LandingAuth backendUrl={backendUrl} onAuthSuccess={handleAuthSuccess} />
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex bg-neutral-50 text-neutral-900">
+      <Sidebar
+        activePage={activePage}
+        onSelect={handleSelectPage}
+        collapsed={collapsed}
+        onToggleCollapse={() => setCollapsed((c) => !c)}
+      />
+
+      <div className="flex-1 flex flex-col min-w-0">
+        <Topbar
+          title={currentNav.label}
+          user={authUser}
+          onOpenUpload={() => handleSelectPage('pnl')}
+          onOpenSettings={() => handleSelectPage('settings')}
+          onLogout={handleLogout}
+        />
+
+        <main className="flex-1 p-4 md:p-6 pb-20 md:pb-6 max-w-[1440px] w-full mx-auto">
+          {activePage === 'dashboard' && (
+            <ProfitCalculator
+              backendUrl={backendUrl}
+              apiKey={apiKey}
+              onToast={handleToast}
+            />
+          )}
+
+          {activePage === 'pnl' && (
+            <PnlDashboard
+              backendUrl={backendUrl}
+              apiKey={apiKey}
+              onToast={handleToast}
+            />
+          )}
+
+          {activePage === 'listing-builder' && (
+            <ListingBuilder
+              backendUrl={backendUrl}
+              apiKey={apiKey}
+              onToast={handleToast}
+            />
+          )}
+
+          {activePage === 'image-optimizer' && (
+            <ImageOptimizer
+              backendUrl={backendUrl}
+              apiKey={apiKey}
+              onToast={handleToast}
+            />
+          )}
+
+          {activePage === 'top-sellers' && (
+            <TopSellers
+              backendUrl={backendUrl}
+              apiKey={apiKey}
+              onToast={handleToast}
+              onOpenSettings={() => handleSelectPage('settings')}
+            />
+          )}
+
+          {activePage === 'ai-expert' && (
+            <AiExpert
+              backendUrl={backendUrl}
+              apiKey={apiKey}
+              onToast={handleToast}
+            />
+          )}
+
+          {activePage === 'settings' && (
+            <Settings
+              backendUrl={backendUrl}
+              apiKey={apiKey}
+              onSaveConnection={({ backendUrl: nextUrl, apiKey: nextKey }) => {
+                localStorage.setItem('meesho_backend_url', nextUrl);
+                localStorage.setItem('meesho_api_key', nextKey);
+                setBackendUrl(nextUrl);
+                setApiKey(nextKey);
+              }}
+              onToast={handleToast}
+            />
+          )}
+
+          {activePage !== 'dashboard' &&
+            activePage !== 'pnl' &&
+            activePage !== 'listing-builder' &&
+            activePage !== 'image-optimizer' &&
+            activePage !== 'top-sellers' &&
+            activePage !== 'ai-expert' &&
+            activePage !== 'settings' && (
+            <Card>
+              <EmptyState
+                icon={Layers}
+                title={`${currentNav.label} — Upcoming Milestone`}
+                description="Milestone 1 delivers the Read-Only Extension, Backend Profit Engine, and Dashboard Profit Calculator. This module will be added in the next milestone."
+                actionLabel="Back to Profit Calculator"
+                onAction={() => handleSelectPage('dashboard')}
+              />
+            </Card>
+          )}
+        </main>
+      </div>
+
+      <BottomNav activePage={activePage} onSelect={handleSelectPage} />
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
+    </div>
+  );
+}

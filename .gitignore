@@ -1,0 +1,12 @@
+node_modules/
+.env
+backend/.env
+*.sqlite
+*.db
+*.db-wal
+*.db-shm
+dist/
+.vercel
+backend/uploads/
+backend/data/
+.DS_Store

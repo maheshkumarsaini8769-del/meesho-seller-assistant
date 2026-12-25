@@ -1,0 +1,88 @@
+const express = require('express');
+const { getDb } = require('../db');
+const {
+  getPnlReport,
+  getReconciliationReport,
+  getLogisticsAnalytics,
+} = require('../services/csvParser');
+const { generateListingCopy, answerBusinessQuestion } = require('../services/aiService');
+const { evaluateAccountHealth } = require('../services/healthService');
+
+const router = express.Router();
+
+/**
+ * POST /api/ai/listing-copy
+ * Generates { title (<=60 chars), description, keywords } via Gemini or Groq.
+ */
+router.post('/listing-copy', async (req, res) => {
+  try {
+    const { provider, apiKey, productSummary, category, attributes } = req.body || {};
+    const data = await generateListingCopy({
+      provider: provider === 'groq' ? 'groq' : 'gemini',
+      apiKey,
+      productSummary,
+      category,
+      attributes,
+    });
+    return res.json({ ok: true, data });
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err.message || 'AI listing generation failed.',
+    });
+  }
+});
+
+/**
+ * POST /api/ai/chat
+ * Answers business questions grounded strictly in uploaded SQLite DB data.
+ */
+router.post('/chat', async (req, res) => {
+  try {
+    const { question, provider, apiKey } = req.body || {};
+    const db = getDb();
+    const pnl = getPnlReport(db, { sortBy: 'estimatedProfit', sortDir: 'asc' });
+    const recon = getReconciliationReport(db);
+    const logistics = getLogisticsAnalytics(db);
+
+    const dbContext = {
+      summary: pnl.summary,
+      topLossOrLowestSkus: pnl.rows.slice(0, 5),
+      topProfitableSkus: [...pnl.rows].sort((a, b) => b.estimatedProfit - a.estimatedProfit).slice(0, 5),
+      reconciliationSummary: recon.summary,
+      couriers: logistics.couriers.slice(0, 5),
+      states: logistics.states.slice(0, 5),
+    };
+
+    const data = await answerBusinessQuestion({
+      question,
+      dbContext,
+      provider: provider === 'groq' ? 'groq' : 'gemini',
+      apiKey,
+    });
+    return res.json({ ok: true, data });
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err.message || 'AI assistant failed.',
+    });
+  }
+});
+
+/**
+ * POST /api/ai/health-audit
+ * Deterministic Account Health Score (0-100) + Title/Visibility SEO Audit.
+ */
+router.post('/health-audit', (req, res) => {
+  try {
+    const data = evaluateAccountHealth(req.body || {});
+    return res.json({ ok: true, data });
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err.message || 'Account health audit failed.',
+    });
+  }
+});
+
+module.exports = router;

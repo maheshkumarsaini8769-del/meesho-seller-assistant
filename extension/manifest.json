@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Meesho Seller Assistant v5 (Read-Only)",
+  "version": "0.5.0",
+  "description": "Strict read-only DOM & static embedded JSON profit/CRR analyst for Meesho. Never intercepts network or modifies forms.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://supplier.meesho.com/*",
+    "https://www.meesho.com/*",
+    "https://meesho.com/*",
+    "http://localhost:8787/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Meesho Seller Assistant"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://supplier.meesho.com/*",
+        "https://www.meesho.com/*",
+        "https://meesho.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
