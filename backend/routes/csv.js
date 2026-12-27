@@ -52,6 +52,9 @@ router.post('/upload', upload.single('file'), async (req, res) => {
       tcsPct: req.body.tcsPct,
     });
 
+    const { syncUserOrdersToMongo } = require('../services/mongoStore');
+    syncUserOrdersToMongo(db, userId).catch(() => {});
+
     return res.json({
       ok: true,
       data: result,
@@ -162,6 +165,8 @@ router.delete('/reset', (req, res) => {
     const db = getDb();
     const userId = getUserId(req);
     db.prepare('DELETE FROM orders WHERE user_id = ?').run(userId);
+    const { clearUserOrdersInMongo } = require('../services/mongoStore');
+    clearUserOrdersInMongo(userId).catch(() => {});
     return res.json({ ok: true, data: { cleared: true } });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message || 'Failed to reset reports.' });

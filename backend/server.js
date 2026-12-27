@@ -54,9 +54,12 @@ app.use('/api', (req, res, next) => {
 });
 
 app.get('/health', (req, res) => {
+  const { isConnected, isEnabled } = require('./services/mongoStore');
   res.json({
     ok: true,
     service: 'meesho-assistant-backend',
+    mongoEnabled: isEnabled(),
+    mongoConnected: isConnected(),
     timestamp: new Date().toISOString(),
   });
 });
@@ -83,6 +86,13 @@ app.use((err, req, res, _next) => {
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`[meesho-assistant-backend] listening on http://localhost:${PORT}`);
+    const { getDb } = require('./db');
+    const { hydrateSqliteFromMongo, isEnabled } = require('./services/mongoStore');
+    if (isEnabled()) {
+      hydrateSqliteFromMongo(getDb()).catch((err) => {
+        console.error('[mongo] Startup hydrate error:', err.message);
+      });
+    }
   });
 }
 

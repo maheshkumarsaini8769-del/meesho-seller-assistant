@@ -69,6 +69,8 @@ router.post('/register', (req, res) => {
       .run(email, name, passwordHash, now);
 
     const user = { id: Number(info.lastInsertRowid), email, name };
+    const { syncUserToMongo } = require('../services/mongoStore');
+    syncUserToMongo({ ...user, password_hash: passwordHash, created_at: now }).catch(() => {});
     const token = signToken({ ...user, exp: now + TOKEN_TTL_MS });
 
     return res.json({ ok: true, data: { token, user } });
