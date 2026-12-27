@@ -624,9 +624,6 @@
     const settlementVal = data.expectedSettlement ?? 0;
 
     const metaRows = [];
-    if (meta.sellerName) {
-      metaRows.push(`<div class="row"><span class="row-label">Seller</span><span class="row-val">${escapeHtml(meta.sellerName)}</span></div>`);
-    }
     if (meta.category) {
       metaRows.push(`<div class="row"><span class="row-label">Category</span><span class="row-val">${escapeHtml(meta.category)}</span></div>`);
     }
@@ -644,19 +641,6 @@
     if (!isSupplierPanel) {
       const estDaily =
         meta.ratingCount > 0 ? `~${Math.max(1, Math.round((meta.ratingCount * 10) / 180))}/day` : 'N/A';
-      const hasLiveShip = meta.shippingCharges != null && meta.shippingCharges > 0;
-      const hasZeroShip = meta.shippingCharges === 0 || meta.shippingShowFree || /free delivery/i.test(document.body?.innerText || '');
-      const shipText = hasLiveShip
-        ? formatInr(meta.shippingCharges)
-        : hasZeroShip
-          ? 'Free (₹0)'
-          : 'N/A';
-      const sellerCostVal =
-        meta.sellerCost != null
-          ? meta.sellerCost
-          : hasPrice && hasLiveShip
-            ? Math.max(0, data.sellingPrice - meta.shippingCharges)
-            : null;
       const createdTxt = meta.createdAt ? formatCompactDate(meta.createdAt) : 'N/A';
       const qualityTxt = meta.qualityScore != null ? `${meta.qualityScore}%` : 'N/A';
 
@@ -665,9 +649,6 @@
         ['Category', meta.category || 'N/A', meta.category ? (src.category || 'Page') : 'N/A'],
         ['Created', createdTxt, createdTxt !== 'N/A' ? 'Embedded' : 'N/A'],
         ['Price', hasPrice ? formatInr(data.sellingPrice) : 'N/A', hasPrice ? 'Page' : 'N/A'],
-        ['Shipping', shipText, shipText !== 'N/A' ? (hasLiveShip ? 'Embedded' : 'Page') : 'N/A'],
-        ['Seller Cost', sellerCostVal != null ? formatInr(sellerCostVal) : 'N/A', sellerCostVal != null ? 'Embedded' : 'N/A'],
-        ['Seller Name', meta.sellerName || 'N/A', meta.sellerName ? (src.sellerName || 'Page') : 'N/A'],
         ['State', meta.stateCode || 'N/A', meta.stateCode ? 'Embedded' : 'N/A'],
         ['Product ID', meta.productId || 'N/A', meta.productId ? (src.productId || 'Page') : 'N/A'],
         ['Quality Score', qualityTxt, qualityTxt !== 'N/A' ? 'Embedded' : 'N/A'],
@@ -702,7 +683,6 @@
       ${metaRows.length ? `<div class="rows">${metaRows.join('')}</div><div class="divider"></div>` : ''}
       <div class="rows">
         <div class="row"><span class="row-label">Selling (Panel)</span><span class="row-val">${hasPrice ? formatInr(data.sellingPrice) : 'N/A'}</span></div>
-        <div class="row"><span class="row-label">Shipping (Panel)</span><span class="row-val">${formatInr(data.shipping)}</span></div>
         <div class="row"><span class="row-label">Settlement (Est.)</span><span class="row-val">${hasPrice ? formatInr(settlementVal) : 'N/A'}</span></div>
         <div class="row"><span class="row-label">Cost + Pkg (Config)</span><span class="row-val">${formatInr(costAndPkg)}</span></div>
         <div class="row"><span class="row-label">GST on Fees (${data.gstPct}%)</span><span class="row-val">${hasPrice ? formatInr(feesAndTax) : 'N/A'}</span></div>
@@ -893,25 +873,6 @@
         const domRatingCount = ratingCountMatch ? Number(ratingCountMatch[1].replace(/,/g, '')) : 0;
         const ratingCount = meta?.ratingCount || domRatingCount;
 
-        const hasLiveShipping = meta?.shippingCharges != null && meta.shippingCharges > 0;
-        const shippingText = hasLiveShipping
-          ? `₹${meta.shippingCharges.toFixed(2)}`
-          : meta?.shippingShowFree || /free delivery/i.test(cardText)
-            ? 'Free (₹0)'
-            : 'N/A';
-        const shippingSource = hasLiveShipping
-          ? 'Embedded'
-          : shippingText !== 'N/A'
-            ? 'Page'
-            : 'N/A';
-
-        const sellerCostVal =
-          meta?.sellerCost != null
-            ? meta.sellerCost
-            : hasLiveShipping && price > 0
-              ? Math.max(0, price - meta.shippingCharges)
-              : null;
-
         const estDailyOrders =
           meta?.estDailyOrders ??
           (ratingCount > 0 ? Math.max(1, Math.round((ratingCount * 10) / 180)) : 0);
@@ -919,7 +880,6 @@
         const categoryLabel = meta?.subCategory || 'N/A';
         const displayId = meta?.id || domNumericId || (pid ? pid.toUpperCase() : 'N/A');
         const stateText = meta?.stateCode || 'N/A';
-        const sellerText = meta?.supplierName || 'N/A';
         const createdText = meta?.createdAt ? formatCompactDate(meta.createdAt) : 'N/A';
         const qualityText = meta?.qualityScore != null ? `${meta.qualityScore}%` : 'N/A';
         const dataOrigin = meta?._origin || (meta ? 'Cache/NEXT' : 'DOM');
@@ -991,20 +951,6 @@
               color: #0F172A;
               font-size: 11.5px;
             }
-            .msa-ship {
-              display: inline-block;
-              background: #DBEAFE;
-              color: #1D4ED8;
-              padding: 1px 6px;
-              border-radius: 4px;
-              font-weight: 600;
-              font-size: 11px;
-            }
-            .msa-net {
-              color: #15803D;
-              font-weight: 700;
-              font-size: 11.5px;
-            }
             .msa-foot {
               margin-top: 7px;
               padding-top: 5px;
@@ -1021,21 +967,18 @@
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg>
                 <span>${escapeHtml(categoryLabel)}</span>
               </span>
-              <span class="msa-est">${currentDebugMode ? escapeHtml(dataOrigin) : escapeHtml(shippingSource)}</span>
+              <span class="msa-est">${escapeHtml(dataOrigin)}</span>
             </div>
             <div class="msa-grid">
               <div><span class="msa-lbl">Created</span><span class="msa-val">${escapeHtml(createdText)}</span></div>
               <div><span class="msa-lbl">Price</span><span class="msa-val">₹${price.toFixed(2)}</span></div>
-              <div><span class="msa-lbl">Shipping</span><span class="msa-ship">${escapeHtml(shippingText)}</span></div>
-              <div><span class="msa-lbl">Seller Cost</span><span class="msa-net">${sellerCostVal != null ? `₹${sellerCostVal.toFixed(2)}` : 'N/A'}</span></div>
-              <div><span class="msa-lbl">Seller Name</span><span class="msa-val">${escapeHtml(sellerText)}</span></div>
               <div><span class="msa-lbl">State</span><span class="msa-val">${escapeHtml(stateText)}</span></div>
               <div><span class="msa-lbl">Product ID</span><span class="msa-val">${escapeHtml(String(displayId))}</span></div>
               <div><span class="msa-lbl">Est. Daily</span><span class="msa-val">${estDailyOrders > 0 ? `~${estDailyOrders}/day` : 'N/A'}</span></div>
               <div><span class="msa-lbl">Quality Score</span><span class="msa-val">${escapeHtml(qualityText)}</span></div>
             </div>
             <div class="msa-foot">
-              <span>${currentDebugMode ? `Src: ${escapeHtml(dataOrigin)} • Ship: ${escapeHtml(shippingSource)}` : `Read-only • ${escapeHtml(shippingSource)}`}</span>
+              <span>${currentDebugMode ? `Src: ${escapeHtml(dataOrigin)}` : 'Read-only'}</span>
             </div>
           </div>
         `;

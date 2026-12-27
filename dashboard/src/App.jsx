@@ -14,6 +14,8 @@ import { TopSellers } from './pages/TopSellers';
 import { Settings } from './pages/Settings';
 import { AiExpert } from './pages/AiExpert';
 import { LandingAuth } from './pages/LandingAuth';
+import { PaymentReconciliation } from './pages/PaymentReconciliation';
+import { BulkTemplateStudio } from './pages/BulkTemplateStudio';
 
 const IS_LOCALHOST =
   typeof window !== 'undefined' &&
@@ -202,6 +204,22 @@ export default function App() {
             />
           )}
 
+          {activePage === 'reconciliation' && (
+            <PaymentReconciliation
+              backendUrl={backendUrl}
+              apiKey={apiKey}
+              onToast={handleToast}
+            />
+          )}
+
+          {activePage === 'bulk-templates' && (
+            <BulkTemplateStudio
+              backendUrl={backendUrl}
+              apiKey={apiKey}
+              onToast={handleToast}
+            />
+          )}
+
           {activePage === 'pnl' && (
             <PnlDashboard
               backendUrl={backendUrl}
@@ -259,6 +277,8 @@ export default function App() {
           )}
 
           {activePage !== 'dashboard' &&
+            activePage !== 'reconciliation' &&
+            activePage !== 'bulk-templates' &&
             activePage !== 'pnl' &&
             activePage !== 'listing-builder' &&
             activePage !== 'image-optimizer' &&

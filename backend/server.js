@@ -9,6 +9,7 @@ const imageRouter = require('./routes/image');
 const topsellerRouter = require('./routes/topseller');
 const syncRouter = require('./routes/sync');
 const authRouter = require('./routes/auth');
+const reconcileRouter = require('./routes/reconcile');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 8787;
@@ -37,7 +38,7 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '10mb' }));
 
 // Optional single-user API key guard for MVP
 app.use('/api', (req, res, next) => {
@@ -68,6 +69,7 @@ app.use('/api/listing', listingRouter);
 app.use('/api/image', imageRouter);
 app.use('/api/top-sellers', topsellerRouter);
 app.use('/api/sync', syncRouter);
+app.use('/api/reconcile', reconcileRouter);
 
 // Global error handler
 app.use((err, req, res, _next) => {
