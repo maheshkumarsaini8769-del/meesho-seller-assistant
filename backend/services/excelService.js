@@ -184,151 +184,117 @@ async function generateBulkCatalogueXlsx(products) {
   return Buffer.from(buffer);
 }
 
+const path = require('node:path');
+const fs = require('node:fs');
+
+const OFFICIAL_NL_TEMPLATE_PATH = path.join(
+  __dirname,
+  '..',
+  'templates',
+  'Night-Lights-Meesho-Official.xlsx'
+);
+
 /**
- * Generates an .xlsx matching the exact 50-column Meesho Night Lights Bulk Template
- * including compulsory/optional header labels, Excel formulas, and Return Reasons sheet.
+ * Generates an .xlsx directly from Meesho's OFFICIAL Night Lights Bulk Template
+ * preserving all 5 sheets (Instructions, Night-Lights-Fill this, Example Sheet,
+ * Validation Sheet, Return Reasons), dropdown validations, formatting, and formulas.
+ * Data rows start at Row 5, Columns D(4)..AX(50).
  */
-async function generateMeeshoTemplateXlsx(products, templateTitle) {
+async function generateMeeshoTemplateXlsx(products) {
   if (!Array.isArray(products) || products.length === 0) {
     throw new Error('At least one product row is required to generate the Meesho template.');
   }
+  if (!fs.existsSync(OFFICIAL_NL_TEMPLATE_PATH)) {
+    throw new Error('Official Night Lights template file missing on server.');
+  }
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Meesho Seller Assistant';
-  wb.created = new Date();
+  await wb.xlsx.readFile(OFFICIAL_NL_TEMPLATE_PATH);
+  const ws = wb.getWorksheet('Night-Lights-Fill this');
+  if (!ws) {
+    throw new Error('Official template sheet "Night-Lights-Fill this" not found.');
+  }
 
-  const sheetName = 'Night Lights Template';
-  const ws = wb.addWorksheet(sheetName);
-  const titleText =
-    templateTitle ||
-    'Night Lights Template (Home & Kitchen/Indoor Lighting/Specialty Lighting/Night Lights)';
+  const setNum = (row, col, val) => {
+    if (val === '' || val === null || val === undefined) return;
+    const n = Number(val);
+    if (Number.isFinite(n)) ws.getCell(row, col).value = n;
+  };
+  const setStr = (row, col, val) => {
+    if (val === '' || val === null || val === undefined) return;
+    ws.getCell(row, col).value = String(val).trim();
+  };
 
-  // Row 1: Banner
-  ws.getCell(1, 1).value = titleText;
-  ws.mergeCells(1, 1, 1, MEESHO_NIGHT_LIGHTS_COLUMNS.length);
-  ws.getRow(1).font = { bold: true, size: 12, color: { argb: 'FFFFFFFF' } };
-  ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F766E' } };
-  ws.getRow(1).height = 26;
-  ws.getRow(1).alignment = { vertical: 'middle', horizontal: 'left' };
-
-  // Row 2: Field Type markers
-  MEESHO_NIGHT_LIGHTS_COLUMNS.forEach((col, idx) => {
-    const cell = ws.getCell(2, idx + 1);
-    cell.value =
-      col.type === 'system'
-        ? 'Do not fill (Meesho only)'
-        : col.type === 'compulsory'
-          ? '* Compulsory Field'
-          : 'Optional Field';
-    cell.font = { bold: true, size: 10, color: { argb: col.type === 'compulsory' ? 'FFB91C1C' : 'FF475569' } };
-    cell.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: col.type === 'system' ? 'FFE2E8F0' : col.type === 'compulsory' ? 'FFFEF2F2' : 'FFF8FAFC' },
-    };
-    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-    ws.getColumn(idx + 1).width = col.width;
-  });
-  ws.getRow(2).height = 22;
-
-  // Row 3: Exact Header Names
-  MEESHO_NIGHT_LIGHTS_COLUMNS.forEach((col, idx) => {
-    const cell = ws.getCell(3, idx + 1);
-    cell.value = col.header;
-    cell.font = { bold: true, size: 10, color: { argb: 'FF0F172A' } };
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
-    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-    cell.border = {
-      top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-      bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-      left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-      right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-    };
-  });
-  ws.getRow(3).height = 30;
-  ws.views = [{ state: 'frozen', ySplit: 3 }];
-
-  // Row 4+: Product Rows
   products.forEach((item, i) => {
-    const r = 4 + i;
+    const r = 5 + i;
     const country = String(item.countryOfOrigin || 'India').trim();
     const isIndia = country.toLowerCase() === 'india';
 
-    const rowValues = {
-      errorStatus: '',
-      errorMessage: '',
-      productName: String(item.productName || item.title || '').trim(),
-      variation: String(item.variation || item.size || 'Free Size').trim(),
-      meeshoPrice: Number(item.meeshoPrice ?? item.sellingPrice) || 0,
-      wrongDefectiveDiscount:
-        item.wrongDefectiveDiscount !== '' && item.wrongDefectiveDiscount != null
-          ? Number(item.wrongDefectiveDiscount)
-          : { formula: `IF(INT(MIN(E${r}*30/100,19))=0,"",INT(MIN(E${r}*30/100,19)))` },
-      mrp: Number(item.mrp) || 0,
-      gstPct: Number(item.gstPct ?? 18),
-      hsnId: String(item.hsnId || item.hsnCode || '').trim(),
-      netWeightGms: Number(item.netWeightGms ?? item.weightGrams) || 0,
-      inventory: Number(item.inventory ?? 50),
-      countryOfOrigin: country,
-      manufacturerName: String(item.manufacturerName || '').trim(),
-      manufacturerAddress: String(item.manufacturerAddress || '').trim(),
-      manufacturerPincode: String(item.manufacturerPincode || '').trim(),
-      packerName: String(item.packerName || item.manufacturerName || '').trim(),
-      packerAddress: String(item.packerAddress || item.manufacturerAddress || '').trim(),
-      packerPincode: String(item.packerPincode || item.manufacturerPincode || '').trim(),
-      importerName: isIndia
-        ? { formula: `IF(L${r}="India","Not Required","")`, result: 'Not Required' }
-        : String(item.importerName || '').trim(),
-      importerAddress: isIndia
-        ? { formula: `IF(L${r}="India","Not Required","")`, result: 'Not Required' }
-        : String(item.importerAddress || '').trim(),
-      importerPincode: isIndia
-        ? { formula: `IF(L${r}="India","Not Required","")`, result: 'Not Required' }
-        : String(item.importerPincode || '').trim(),
-      color: String(item.color || '').trim(),
-      genericName: String(item.genericName || 'Night Lights').trim(),
-      isAssemblyRequired: String(item.isAssemblyRequired || 'No').trim(),
-      material: String(item.material || '').trim(),
-      netQuantity: Number(item.netQuantity ?? 1),
-      powerSource: String(item.powerSource || 'Corded Electric').trim(),
-      productBreadth: Number(item.productBreadth ?? item.widthCm) || 0,
-      productHeight: Number(item.productHeight ?? item.heightCm) || 0,
-      productLength: Number(item.productLength ?? item.lengthCm) || 0,
-      productUnit: String(item.productUnit || 'cm').trim(),
-      productWeight: Number(item.productWeight ?? 0.25),
-      typeOfBulb: String(item.typeOfBulb || 'LED').trim(),
-      voltage: String(item.voltage || '220V').trim(),
-      warrantyPeriod: String(item.warrantyPeriod || 'No Warranty').trim(),
-      wattage: String(item.wattage || '1W').trim(),
-      weightUnit: String(item.weightUnit || 'kg').trim(),
-      image1: String(item.image1 || item.frontImageUrl || '').trim(),
-      image2: String(item.image2 || item.image2Url || '').trim(),
-      image3: String(item.image3 || item.image3Url || '').trim(),
-      image4: String(item.image4 || '').trim(),
-      styleId: String(item.styleId || '').trim(),
-      skuId: String(item.skuId || item.sku || '').trim(),
-      brandName: String(item.brandName || item.brand || '').trim(),
-      groupId: String(item.groupId || '').trim(),
-      productDescription: String(item.productDescription || item.description || '').trim(),
-      brand: String(item.brand || item.brandName || '').trim(),
-      cmlNumber: String(item.cmlNumber || '').trim(),
-      isNumber: String(item.isNumber || '').trim(),
-    };
+    // Exact official Meesho columns D(4) .. AX(50)
+    setStr(r, 4, item.productName || item.title);
+    setStr(r, 5, item.variation || item.size || 'Free Size');
+    setNum(r, 6, item.meeshoPrice ?? item.sellingPrice);
+    // Col 7 (G): Wrong/Defective Return Discount(₹) — preserve official formula unless user overrides
+    if (item.wrongDefectiveDiscount !== '' && item.wrongDefectiveDiscount != null) {
+      setNum(r, 7, item.wrongDefectiveDiscount);
+    } else {
+      ws.getCell(r, 7).value = {
+        formula: `IF(INT(MIN(F${r}*30/100,19))=0,"",INT(MIN(F${r}*30/100,19)))`,
+      };
+    }
+    setNum(r, 8, item.mrp);
+    setNum(r, 9, item.gstPct ?? 18);
+    setStr(r, 10, item.hsnId || item.hsnCode);
+    setNum(r, 11, item.netWeightGms ?? item.weightGrams);
+    setNum(r, 12, item.inventory ?? 100);
+    setStr(r, 13, country);
+    setStr(r, 14, item.manufacturerName);
+    setStr(r, 15, item.manufacturerAddress);
+    setStr(r, 16, item.manufacturerPincode);
+    setStr(r, 17, item.packerName || item.manufacturerName);
+    setStr(r, 18, item.packerAddress || item.manufacturerAddress);
+    setStr(r, 19, item.packerPincode || item.manufacturerPincode);
 
-    MEESHO_NIGHT_LIGHTS_COLUMNS.forEach((col, idx) => {
-      ws.getCell(r, idx + 1).value = rowValues[col.key];
-    });
+    // Cols 20,21,22 (T,U,V): Importer fields — preserve official formula for India
+    if (isIndia) {
+      ws.getCell(r, 20).value = { formula: `IF(M${r}="India","Not Required","")`, result: 'Not Required' };
+      ws.getCell(r, 21).value = { formula: `IF(M${r}="India","Not Required","")`, result: 'Not Required' };
+      ws.getCell(r, 22).value = { formula: `IF(M${r}="India","Not Required","")`, result: 'Not Required' };
+    } else {
+      setStr(r, 20, item.importerName);
+      setStr(r, 21, item.importerAddress);
+      setStr(r, 22, item.importerPincode);
+    }
+
+    setStr(r, 23, item.color);
+    setStr(r, 24, item.genericName || 'Night Lights');
+    setStr(r, 25, item.isAssemblyRequired || 'No');
+    setStr(r, 26, item.material);
+    setNum(r, 27, item.netQuantity ?? 1);
+    setStr(r, 28, item.powerSource);
+    setNum(r, 29, item.productBreadth ?? item.widthCm);
+    setNum(r, 30, item.productHeight ?? item.heightCm);
+    setNum(r, 31, item.productLength ?? item.lengthCm);
+    setStr(r, 32, item.productUnit || 'cm');
+    setNum(r, 33, item.productWeight);
+    setStr(r, 34, item.typeOfBulb || 'LED');
+    setStr(r, 35, item.voltage);
+    setStr(r, 36, item.warrantyPeriod || 'No Warranty');
+    setStr(r, 37, item.wattage);
+    setStr(r, 38, item.weightUnit || 'kg');
+    setStr(r, 39, item.image1 || item.frontImageUrl);
+    setStr(r, 40, item.image2 || item.image2Url);
+    setStr(r, 41, item.image3 || item.image3Url);
+    setStr(r, 42, item.image4);
+    setStr(r, 43, item.styleId);
+    setStr(r, 44, item.skuId || item.sku);
+    setStr(r, 45, item.brandName || item.brand);
+    setStr(r, 46, item.groupId);
+    setStr(r, 47, item.productDescription || item.description);
+    setStr(r, 48, item.brand || item.brandName);
+    setStr(r, 49, item.cmlNumber);
+    setStr(r, 50, item.isNumber);
   });
-
-  // Add Return Reasons reference sheet
-  const rrWs = wb.addWorksheet('Return Reasons');
-  rrWs.columns = [
-    { header: 'Return Reasons', width: 46 },
-    { header: 'Returns allowed under Meesho Price?', width: 32 },
-    { header: 'Returns allowed under Wrong/Defective Returns Price?', width: 44 },
-  ];
-  rrWs.getRow(1).font = { bold: true };
-  RETURN_REASONS.forEach((row) => rrWs.addRow(row));
 
   const buf = await wb.xlsx.writeBuffer();
   return Buffer.from(buf);
@@ -355,9 +321,10 @@ async function fillUploadedTemplateXlsx(templateBuffer, products) {
   for (const ws of wb.worksheets) {
     const n = String(ws.name || '').toLowerCase();
     let score = ws.columnCount || 0;
+    if (n.includes('fill this') || n.includes('fill_this')) score += 300;
     if (n.includes('template')) score += 100;
-    if (n.includes('instruction') || n.includes('return') || n.includes('validation') || n.includes('guide')) {
-      score -= 200;
+    if (n.includes('instruction') || n.includes('return') || n.includes('validation') || n.includes('guide') || n.includes('example')) {
+      score -= 300;
     }
     if (score > bestScore) {
       bestScore = score;

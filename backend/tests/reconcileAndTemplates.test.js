@@ -136,23 +136,25 @@ test('generateMeeshoTemplateXlsx creates exact Night Lights columns with formula
 
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
-  const ws = wb.getWorksheet('Night Lights Template');
+  assert.ok(wb.getWorksheet('Instructions'));
+  assert.ok(wb.getWorksheet('Validation Sheet'));
+  assert.ok(wb.getWorksheet('Return Reasons'));
+  const ws = wb.getWorksheet('Night-Lights-Fill this');
   assert.ok(ws);
-  assert.equal(ws.getCell(3, 3).value, 'Product Name');
-  assert.equal(ws.getCell(4, 3).value, 'Star Projector Lamp');
-  assert.equal(ws.getCell(4, 5).value, 299);
-  assert.ok(ws.getCell(4, 6).value && ws.getCell(4, 6).value.formula);
-  assert.equal(MEESHO_NIGHT_LIGHTS_COLUMNS.length, 49);
+  assert.equal(ws.getCell(5, 4).value, 'Star Projector Lamp');
+  assert.equal(ws.getCell(5, 6).value, 299);
+  assert.ok(ws.getCell(5, 7).value && ws.getCell(5, 7).value.formula);
+  assert.equal(ws.getCell(5, 20).value && ws.getCell(5, 20).value.result, 'Not Required');
 
-  // Test filling back an uploaded template with 2 variant rows
+  // Test filling back an uploaded official template with 2 variant rows
   const filledBuf = await fillUploadedTemplateXlsx(buf, [
     { productName: 'Moon Lamp Warm White', meeshoPrice: 349, mrp: 899, skuId: 'NL-MOON-WW', color: 'White' },
     { productName: 'Moon Lamp Multicolour', meeshoPrice: 369, mrp: 899, skuId: 'NL-MOON-MC', color: 'Multicolour' },
   ]);
   const wb2 = new ExcelJS.Workbook();
   await wb2.xlsx.load(filledBuf);
-  const ws2 = wb2.getWorksheet('Night Lights Template');
-  assert.equal(ws2.getCell(4, 3).value, 'Moon Lamp Warm White');
-  assert.equal(ws2.getCell(5, 3).value, 'Moon Lamp Multicolour');
-  assert.equal(ws2.getCell(5, 5).value, 369);
+  const ws2 = wb2.getWorksheet('Night-Lights-Fill this');
+  assert.equal(ws2.getCell(5, 4).value, 'Moon Lamp Warm White');
+  assert.equal(ws2.getCell(6, 4).value, 'Moon Lamp Multicolour');
+  assert.equal(ws2.getCell(6, 6).value, 369);
 });
