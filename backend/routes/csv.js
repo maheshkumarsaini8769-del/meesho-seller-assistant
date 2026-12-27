@@ -7,8 +7,16 @@ const {
   getReconciliationReport,
   getLogisticsAnalytics,
 } = require('../services/csvParser');
+const { verifyToken } = require('./auth');
 
 const router = express.Router();
+
+function getUserId(req) {
+  const auth = req.header('authorization') || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  const payload = verifyToken(token);
+  return payload && Number.isFinite(Number(payload.id)) ? Number(payload.id) : 0;
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -29,10 +37,12 @@ router.post('/upload', upload.single('file'), async (req, res) => {
     }
 
     const db = getDb();
+    const userId = getUserId(req);
     if (String(req.body?.replaceExisting || '').toLowerCase() === 'true') {
-      db.exec('DELETE FROM orders;');
+      db.prepare('DELETE FROM orders WHERE user_id = ?').run(userId);
     }
     const result = await ingestOrdersCsv(db, req.file.buffer, {
+      userId,
       filename: req.file.originalname,
       defaultProductCost: req.body.defaultProductCost,
       defaultPackagingCost: req.body.defaultPackagingCost,
@@ -61,7 +71,9 @@ router.post('/upload', upload.single('file'), async (req, res) => {
 router.get('/pnl', (req, res) => {
   try {
     const db = getDb();
+    const userId = getUserId(req);
     const report = getPnlReport(db, {
+      userId,
       startDate: req.query.startDate,
       endDate: req.query.endDate,
       sku: req.query.sku,
@@ -85,10 +97,11 @@ router.get('/pnl', (req, res) => {
  * GET /api/csv/reconciliation
  * Returns expected vs actual bank settlement summary and highlighted mismatches.
  */
-router.get('/reconciliation', (_req, res) => {
+router.get('/reconciliation', (req, res) => {
   try {
     const db = getDb();
-    const data = getReconciliationReport(db);
+    const userId = getUserId(req);
+    const data = getReconciliationReport(db, userId);
     return res.json({ ok: true, data });
   } catch (err) {
     return res.status(500).json({
@@ -102,10 +115,11 @@ router.get('/reconciliation', (_req, res) => {
  * GET /api/csv/analytics
  * Returns courier-wise and state-wise order/RTO/CRR analytics.
  */
-router.get('/analytics', (_req, res) => {
+router.get('/analytics', (req, res) => {
   try {
     const db = getDb();
-    const data = getLogisticsAnalytics(db);
+    const userId = getUserId(req);
+    const data = getLogisticsAnalytics(db, userId);
     return res.json({ ok: true, data });
   } catch (err) {
     return res.status(500).json({
@@ -141,12 +155,13 @@ router.get('/sample', (_req, res) => {
 
 /**
  * DELETE /api/csv/reset
- * Clears uploaded orders and settlements from SQLite.
+ * Clears uploaded orders and settlements for the current account from SQLite.
  */
-router.delete('/reset', (_req, res) => {
+router.delete('/reset', (req, res) => {
   try {
     const db = getDb();
-    db.exec('DELETE FROM orders;');
+    const userId = getUserId(req);
+    db.prepare('DELETE FROM orders WHERE user_id = ?').run(userId);
     return res.json({ ok: true, data: { cleared: true } });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message || 'Failed to reset reports.' });

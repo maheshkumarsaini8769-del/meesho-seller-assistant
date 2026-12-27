@@ -229,6 +229,7 @@ async function ingestOrdersCsv(db, fileBuffer, options = {}) {
   const gstPct = Math.max(0, parseNum(options.gstPct, 18));
   const tdsPct = Math.max(0, parseNum(options.tdsPct, 0));
   const tcsPct = Math.max(0, parseNum(options.tcsPct, 0));
+  const userId = Number(options.userId) || 0;
   const batchId = crypto.randomUUID();
 
   const upsertStmt = db.prepare(`
@@ -237,15 +238,16 @@ async function ingestOrdersCsv(db, fileBuffer, options = {}) {
       courier, state, selling_price, shipping, reverse_shipping,
       product_cost, packaging_cost, commission, gst_on_fees, tds, tcs,
       expected_settlement, settlement_amount, bank_credit,
-      revenue, estimated_profit, report_type, upload_batch_id
+      revenue, estimated_profit, report_type, upload_batch_id, user_id
     ) VALUES (
       ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?, ?,
       ?, ?, ?, ?, ?, ?,
       ?, ?, ?,
-      ?, ?, ?, ?
+      ?, ?, ?, ?, ?
     )
     ON CONFLICT(sub_order_no) DO UPDATE SET
+      user_id = excluded.user_id,
       order_date = excluded.order_date,
       sku = excluded.sku,
       product_name = excluded.product_name,
@@ -383,7 +385,8 @@ async function ingestOrdersCsv(db, fileBuffer, options = {}) {
         revenue,
         estimatedProfit,
         reportType,
-        batchId
+        batchId,
+        userId
       );
       processedRows += 1;
     }
@@ -405,8 +408,9 @@ async function ingestOrdersCsv(db, fileBuffer, options = {}) {
  * Queries per-SKU P&L + CRR% + Settlement metrics.
  */
 function getPnlReport(db, filters = {}) {
-  const where = [];
-  const params = [];
+  const userId = Number(filters.userId) || 0;
+  const where = ['user_id = ?'];
+  const params = [userId];
 
   if (filters.startDate) {
     where.push('order_date >= ?');
@@ -540,7 +544,8 @@ function getPnlReport(db, filters = {}) {
 /**
  * Computes Settlement & Bank Reconciliation summary and highlights mismatches.
  */
-function getReconciliationReport(db) {
+function getReconciliationReport(db, userId = 0) {
+  const uid = Number(userId) || 0;
   const rows = db
     .prepare(
       `
@@ -556,10 +561,11 @@ function getReconciliationReport(db) {
         settlement_amount AS settlementAmount,
         bank_credit AS bankCredit
       FROM orders
+      WHERE user_id = ?
       ORDER BY order_date DESC
     `
     )
-    .all();
+    .all(uid);
 
   let expectedPayoutTotal = 0;
   let actualBankCreditTotal = 0;
@@ -641,7 +647,8 @@ function getReconciliationReport(db) {
 /**
  * Computes Courier-wise Delivered vs RTO% and State-wise order/return breakdown.
  */
-function getLogisticsAnalytics(db) {
+function getLogisticsAnalytics(db, userId = 0) {
+  const uid = Number(userId) || 0;
   const courierRows = db
     .prepare(
       `
@@ -653,11 +660,12 @@ function getLogisticsAnalytics(db) {
         SUM(CASE WHEN status = 'CUSTOMER_RETURN' THEN 1 ELSE 0 END) AS crrCount,
         ROUND(SUM(shipping + reverse_shipping), 2) AS shippingTotal
       FROM orders
+      WHERE user_id = ?
       GROUP BY courier
       ORDER BY totalOrders DESC
     `
     )
-    .all();
+    .all(uid);
 
   const couriers = courierRows.map((c) => {
     const total = Number(c.totalOrders) || 0;
@@ -688,11 +696,12 @@ function getLogisticsAnalytics(db) {
         ROUND(SUM(revenue), 2) AS revenue,
         ROUND(SUM(estimated_profit), 2) AS estimatedProfit
       FROM orders
+      WHERE user_id = ?
       GROUP BY state
       ORDER BY totalOrders DESC
     `
     )
-    .all();
+    .all(uid);
 
   const states = stateRows.map((s) => {
     const total = Number(s.totalOrders) || 0;

@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS orders (
   estimated_profit REAL NOT NULL DEFAULT 0,
   report_type TEXT DEFAULT 'orders',
   upload_batch_id TEXT DEFAULT '',
+  user_id INTEGER NOT NULL DEFAULT 0,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -34,6 +35,7 @@ CREATE INDEX IF NOT EXISTS idx_orders_date ON orders(order_date);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_orders_courier ON orders(courier);
 CREATE INDEX IF NOT EXISTS idx_orders_state ON orders(state);
+CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
 
 CREATE TABLE IF NOT EXISTS top_seller_cache (
   category TEXT PRIMARY KEY,

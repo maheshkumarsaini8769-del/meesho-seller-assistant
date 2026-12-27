@@ -214,6 +214,8 @@ export function AiExpert({ backendUrl, apiKey, onToast }) {
       formData.append('replaceExisting', 'true');
       const headers = {};
       if (apiKey && apiKey.trim()) headers['x-api-key'] = apiKey.trim();
+      const authToken = localStorage.getItem('meesho_auth_token');
+      if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
 
       const res = await fetch(`${backendUrl.replace(/\/+$/, '')}/api/csv/upload`, {
         method: 'POST',
@@ -267,6 +269,8 @@ export function AiExpert({ backendUrl, apiKey, onToast }) {
     try {
       const headers = { 'Content-Type': 'application/json' };
       if (apiKey && apiKey.trim()) headers['x-api-key'] = apiKey.trim();
+      const authToken = localStorage.getItem('meesho_auth_token');
+      if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
 
       const res = await fetch(`${baseUrl}/api/ai/chat`, {
         method: 'POST',

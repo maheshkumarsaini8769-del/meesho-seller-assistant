@@ -39,25 +39,31 @@ router.post('/listing-copy', async (req, res) => {
  */
 router.post('/chat', async (req, res) => {
   try {
+    const { verifyToken } = require('./auth');
+    const auth = req.header('authorization') || '';
+    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    const payload = verifyToken(token);
+    const userId = payload && Number.isFinite(Number(payload.id)) ? Number(payload.id) : 0;
+
     const { question, provider, apiKey } = req.body || {};
     const db = getDb();
-    const pnl = getPnlReport(db, { sortBy: 'estimatedProfit', sortDir: 'asc' });
-    const recon = getReconciliationReport(db);
-    const logistics = getLogisticsAnalytics(db);
+    const pnl = getPnlReport(db, { userId, sortBy: 'estimatedProfit', sortDir: 'asc' });
+    const recon = getReconciliationReport(db, userId);
+    const logistics = getLogisticsAnalytics(db, userId);
 
-    const latestRow = db.prepare(`SELECT MAX(order_date) AS latestDate FROM orders`).get();
+    const latestRow = db.prepare(`SELECT MAX(order_date) AS latestDate FROM orders WHERE user_id = ?`).get(userId);
     const latestDate = latestRow?.latestDate || null;
     const latestDateTopSkus = latestDate
       ? db
           .prepare(
             `SELECT sku, MAX(product_name) AS productName, SUM(quantity) AS units, ROUND(SUM(selling_price * quantity), 2) AS revenue
              FROM orders
-             WHERE order_date = ?
+             WHERE user_id = ? AND order_date = ?
              GROUP BY sku
              ORDER BY units DESC
              LIMIT 5`
           )
-          .all(latestDate)
+          .all(userId, latestDate)
       : [];
 
     const dbContext = {

@@ -84,6 +84,8 @@ export function PnlDashboard({ backendUrl, apiKey, onToast }) {
 
       const headers = {};
       if (apiKey && apiKey.trim()) headers['x-api-key'] = apiKey.trim();
+      const authToken = localStorage.getItem('meesho_auth_token');
+      if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
 
       const [pnlRes, reconRes, analyticsRes] = await Promise.all([
         fetch(`${baseUrl}/api/csv/pnl?${params.toString()}`, { headers }),
@@ -137,6 +139,8 @@ export function PnlDashboard({ backendUrl, apiKey, onToast }) {
 
       const headers = {};
       if (apiKey && apiKey.trim()) headers['x-api-key'] = apiKey.trim();
+      const authToken = localStorage.getItem('meesho_auth_token');
+      if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
 
       const res = await fetch(`${baseUrl}/api/csv/upload`, {
         method: 'POST',

@@ -47,6 +47,25 @@ test('getReconciliationReport detects short payouts and missing payments', async
   await ingestOrdersCsv(db, Buffer.from(csv, 'utf8'), { gstPct: 18 });
   const recon = getReconciliationReport(db);
   assert.equal(recon.summary.mismatchCount, 2);
-  assert.equal(recon.mismatches[0].type, 'DELAYED_SETTLEMENT');
-  assert.equal(recon.mismatches[1].type, 'SHORT_PAYOUT');
+  const types = recon.mismatches.map((m) => m.type).sort();
+  assert.deepEqual(types, ['DELAYED_SETTLEMENT', 'SHORT_PAYOUT']);
+});
+
+test('orders data is strictly isolated per user account (userId)', async () => {
+  const db = getDb(':memory:');
+  const csvA = 'Sub Order No,Order Date,SKU,Quantity,Order Status,Selling Price,Shipping Charge,Product Cost\nA-1,2026-12-01,SKU-A,1,DELIVERED,499,60,180\n';
+  const csvB = 'Sub Order No,Order Date,SKU,Quantity,Order Status,Selling Price,Shipping Charge,Product Cost\nB-1,2026-12-01,SKU-B,1,DELIVERED,799,70,300\n';
+
+  await ingestOrdersCsv(db, Buffer.from(csvA, 'utf8'), { userId: 1 });
+  await ingestOrdersCsv(db, Buffer.from(csvB, 'utf8'), { userId: 2 });
+
+  const pnlA = getPnlReport(db, { userId: 1 });
+  const pnlB = getPnlReport(db, { userId: 2 });
+  const pnlC = getPnlReport(db, { userId: 3 });
+
+  assert.equal(pnlA.summary.totalOrders, 1);
+  assert.equal(pnlA.rows[0].sku, 'SKU-A');
+  assert.equal(pnlB.summary.totalOrders, 1);
+  assert.equal(pnlB.rows[0].sku, 'SKU-B');
+  assert.equal(pnlC.summary.totalOrders, 0);
 });

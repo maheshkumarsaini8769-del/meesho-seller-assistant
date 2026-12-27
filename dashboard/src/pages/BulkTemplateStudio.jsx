@@ -99,36 +99,48 @@ const STARTER_TEMPLATE = {
     'Energy-efficient LED night lamp suitable for bedroom, kids room, and gifting. Easy plug-and-play setup with bright warm lighting.',
 };
 
-function loadTemplates() {
+function getUserStorageKey() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [STARTER_TEMPLATE];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : [STARTER_TEMPLATE];
+    const raw = localStorage.getItem('meesho_auth_user');
+    const user = raw ? JSON.parse(raw) : null;
+    const id = user?.id || user?.email || 'guest';
+    return `${STORAGE_KEY}_${String(id).toLowerCase().replace(/[^a-z0-9_-]/g, '_')}`;
   } catch {
-    return [STARTER_TEMPLATE];
+    return `${STORAGE_KEY}_guest`;
+  }
+}
+
+function loadTemplates(storageKey) {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
   }
 }
 
 export function BulkTemplateStudio({ backendUrl, apiKey, onToast }) {
   const baseUrl = backendUrl.replace(/\/+$/, '');
-  const [templates, setTemplates] = useState(loadTemplates);
-  const [form, setForm] = useState(() => ({ ...STARTER_TEMPLATE }));
+  const [userStorageKey] = useState(getUserStorageKey);
+  const [templates, setTemplates] = useState(() => loadTemplates(userStorageKey));
+  const [form, setForm] = useState(() => ({ ...EMPTY_FORM }));
   const [activeSection, setActiveSection] = useState('core');
   const [batch, setBatch] = useState([]);
   const [bulkColors, setBulkColors] = useState('Multicolour, White, Blue');
   const [bulkVariations, setBulkVariations] = useState('Free Size');
-  const [skuPrefix, setSkuPrefix] = useState('NL-STAR');
+  const [skuPrefix, setSkuPrefix] = useState('SKU');
   const [uploadedTemplate, setUploadedTemplate] = useState(null);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(templates));
+      localStorage.setItem(userStorageKey, JSON.stringify(templates));
     } catch {
       // ignore storage quota errors
     }
-  }, [templates]);
+  }, [templates, userStorageKey]);
 
   const setField = (key) => (e) => {
     const val = e.target.value;

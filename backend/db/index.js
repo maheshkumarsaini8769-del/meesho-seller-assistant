@@ -41,6 +41,7 @@ function getDb(customPath) {
       ['expected_settlement', 'REAL NOT NULL DEFAULT 0'],
       ['bank_credit', 'REAL DEFAULT NULL'],
       ['report_type', "TEXT DEFAULT 'orders'"],
+      ['user_id', 'INTEGER NOT NULL DEFAULT 0'],
     ];
     for (const [colName, colDef] of migrations) {
       if (!cols.includes(colName)) {
