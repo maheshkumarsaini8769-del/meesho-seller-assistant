@@ -208,7 +208,7 @@ export function TopSellers({ backendUrl, apiKey, onToast, onOpenSettings }) {
   );
 
   useEffect(() => {
-    fetchTopSellers(category, false, true);
+    fetchTopSellers(category, false, false);
   }, [category, fetchTopSellers]);
 
   const columns = [
