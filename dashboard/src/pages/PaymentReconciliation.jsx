@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   UploadCloud,
   FileSpreadsheet,
@@ -44,8 +44,8 @@ const FILE_SLOTS = [
   {
     key: 'ordersFile',
     label: '1. Orders File',
-    subtitle: 'Monthly Orders CSV / XLSX',
-    required: true,
+    subtitle: 'Monthly Orders CSV / XLSX (Optional if already uploaded)',
+    required: false,
     sampleType: 'orders',
     accent: 'border-brand-500/40 bg-brand-50/40',
   },
@@ -86,16 +86,40 @@ export function PaymentReconciliation({ backendUrl, apiKey, onToast }) {
     nextPaymentFile: null,
   });
   const [defaults, setDefaults] = useState({
-    defaultProductCost: 150,
+    defaultProductCost: 0,
     defaultPackagingCost: 15,
     estimatedFeeRatePct: 16,
   });
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [report, setReport] = useState(null);
+  const [hasDbOrders, setHasDbOrders] = useState(false);
   const [activeTab, setActiveTab] = useState('skus');
   const [orderFilter, setOrderFilter] = useState('ALL');
   const [search, setSearch] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const headers = {};
+        if (apiKey && apiKey.trim()) headers['x-api-key'] = apiKey.trim();
+        const authToken = localStorage.getItem('meesho_auth_token');
+        if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+        const res = await fetch(`${baseUrl}/api/reconcile/from-db`, { headers });
+        const json = await res.json().catch(() => null);
+        if (!cancelled && res.ok && json?.ok && json.data) {
+          setReport(json.data);
+          setHasDbOrders(true);
+        }
+      } catch {
+        // ignore silent DB preload failure
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [baseUrl, apiKey]);
 
   const handleFileChange = (key, file) => {
     setFiles((prev) => ({ ...prev, [key]: file || null }));
@@ -103,14 +127,14 @@ export function PaymentReconciliation({ backendUrl, apiKey, onToast }) {
 
   const handleRunReconciliation = async (e) => {
     e.preventDefault();
-    if (!files.ordersFile) {
-      onToast({ variant: 'error', message: 'Please upload the Orders file (Slot 1).' });
+    if (!files.ordersFile && !files.currentPaymentFile && !hasDbOrders) {
+      onToast({ variant: 'error', message: 'Orders ya Payment file upload karein.' });
       return;
     }
     setLoading(true);
     try {
       const fd = new FormData();
-      fd.append('ordersFile', files.ordersFile);
+      if (files.ordersFile) fd.append('ordersFile', files.ordersFile);
       if (files.skuListFile) fd.append('skuListFile', files.skuListFile);
       if (files.currentPaymentFile) fd.append('currentPaymentFile', files.currentPaymentFile);
       if (files.nextPaymentFile) fd.append('nextPaymentFile', files.nextPaymentFile);
@@ -120,6 +144,8 @@ export function PaymentReconciliation({ backendUrl, apiKey, onToast }) {
 
       const headers = {};
       if (apiKey && apiKey.trim()) headers['x-api-key'] = apiKey.trim();
+      const authToken = localStorage.getItem('meesho_auth_token');
+      if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
 
       const res = await fetch(`${baseUrl}/api/reconcile/run`, {
         method: 'POST',
@@ -367,7 +393,7 @@ export function PaymentReconciliation({ backendUrl, apiKey, onToast }) {
 
             <button
               type="submit"
-              disabled={loading || !files.ordersFile}
+              disabled={loading || (!files.ordersFile && !files.currentPaymentFile && !hasDbOrders)}
               className="inline-flex items-center gap-2 h-10 px-6 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm disabled:opacity-50 transition"
             >
               {loading ? (

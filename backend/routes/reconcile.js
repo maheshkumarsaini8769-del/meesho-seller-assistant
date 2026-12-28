@@ -1,5 +1,7 @@
 const express = require('express');
 const multer = require('multer');
+const { getDb } = require('../db');
+const { verifyToken } = require('./auth');
 const {
   parseSpreadsheetBuffer,
   reconcileDatasets,
@@ -7,6 +9,48 @@ const {
 } = require('../services/reconciliationService');
 
 const router = express.Router();
+
+function getUserId(req) {
+  const auth = req.header('authorization') || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  const payload = verifyToken(token);
+  return payload && Number.isFinite(Number(payload.id)) ? Number(payload.id) : 0;
+}
+
+function loadDbOrdersForReconcile(userId) {
+  const db = getDb();
+  const rows = db
+    .prepare('SELECT * FROM orders WHERE user_id = ? ORDER BY order_date DESC')
+    .all(userId);
+  const ordersRows = rows.map((r) => ({
+    sub_order_no: r.sub_order_no,
+    order_date: r.order_date,
+    sku: r.sku,
+    product_name: r.product_name,
+    quantity: r.quantity,
+    status: r.status,
+    courier: r.courier,
+    customer_state: r.state,
+    selling_price: r.selling_price,
+    shipping_charge: r.shipping,
+  }));
+  const dbPaymentRows = rows
+    .filter((r) => r.bank_credit !== null || r.settlement_amount !== null)
+    .map((r) => ({
+      sub_order_no: r.sub_order_no,
+      payment_date: r.order_date,
+      sku: r.sku,
+      live_order_status: r.status,
+      final_settlement_amount: r.bank_credit !== null ? r.bank_credit : r.settlement_amount,
+      forward_shipping_charge: r.shipping,
+      reverse_shipping_charge: r.reverse_shipping,
+      commission: r.commission,
+      gst: r.gst_on_fees,
+      tds: r.tds,
+      tcs: r.tcs,
+    }));
+  return { ordersRows, dbPaymentRows };
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -21,26 +65,66 @@ const uploadFields = upload.fields([
 ]);
 
 /**
+ * GET /api/reconcile/from-db
+ * Builds a reconciliation report directly from the logged-in user's already-uploaded DB orders/payments.
+ */
+router.get('/from-db', (req, res) => {
+  try {
+    const userId = getUserId(req);
+    const { ordersRows, dbPaymentRows } = loadDbOrdersForReconcile(userId);
+    if (ordersRows.length === 0) {
+      return res.json({ ok: true, data: null });
+    }
+    const report = reconcileDatasets({
+      ordersRows,
+      skuListRows: [],
+      currentPaymentRows: dbPaymentRows,
+      nextPaymentRows: [],
+      defaults: {
+        defaultProductCost: req.query.defaultProductCost ?? 0,
+        defaultPackagingCost: req.query.defaultPackagingCost ?? 15,
+        estimatedFeeRatePct: req.query.estimatedFeeRatePct ?? 16,
+      },
+    });
+    return res.json({
+      ok: true,
+      data: {
+        ...report,
+        source: 'database',
+        filesMeta: {
+          ordersFile: { name: 'Uploaded Orders (DB)', rows: ordersRows.length },
+          skuListFile: null,
+          currentPaymentFile: dbPaymentRows.length
+            ? { name: 'Uploaded Settlements (DB)', rows: dbPaymentRows.length }
+            : null,
+          nextPaymentFile: null,
+        },
+      },
+    });
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err.message || 'Failed to load reconciliation from database.',
+    });
+  }
+});
+
+/**
  * POST /api/reconcile/run
  * Reconciles Orders + SKU List + Current Month Payment + Next Month Payment.
+ * Falls back to user's DB orders or payment rows if Orders file is omitted.
  */
 router.post('/run', uploadFields, async (req, res) => {
   try {
     const files = req.files || {};
+    const userId = getUserId(req);
     const ordersFile = files.ordersFile?.[0];
-    if (!ordersFile) {
-      return res.status(400).json({
-        ok: false,
-        error: 'Orders file is required. Please upload your monthly Orders CSV/XLSX.',
-      });
-    }
-
     const skuListFile = files.skuListFile?.[0];
     const currentPaymentFile = files.currentPaymentFile?.[0];
     const nextPaymentFile = files.nextPaymentFile?.[0];
 
-    const [ordersRows, skuListRows, currentPaymentRows, nextPaymentRows] = await Promise.all([
-      parseSpreadsheetBuffer(ordersFile.buffer, ordersFile.originalname),
+    let [ordersRows, skuListRows, currentPaymentRows, nextPaymentRows] = await Promise.all([
+      ordersFile ? parseSpreadsheetBuffer(ordersFile.buffer, ordersFile.originalname) : Promise.resolve([]),
       skuListFile ? parseSpreadsheetBuffer(skuListFile.buffer, skuListFile.originalname) : Promise.resolve([]),
       currentPaymentFile
         ? parseSpreadsheetBuffer(currentPaymentFile.buffer, currentPaymentFile.originalname)
@@ -50,10 +134,24 @@ router.post('/run', uploadFields, async (req, res) => {
         : Promise.resolve([]),
     ]);
 
+    let usedDbOrders = false;
+    if (ordersRows.length === 0) {
+      const dbData = loadDbOrdersForReconcile(userId);
+      if (dbData.ordersRows.length > 0) {
+        ordersRows = dbData.ordersRows;
+        usedDbOrders = true;
+        if (currentPaymentRows.length === 0 && dbData.dbPaymentRows.length > 0) {
+          currentPaymentRows = dbData.dbPaymentRows;
+        }
+      } else if (currentPaymentRows.length > 0) {
+        ordersRows = currentPaymentRows;
+      }
+    }
+
     if (ordersRows.length === 0) {
       return res.status(400).json({
         ok: false,
-        error: 'Could not read any rows from the Orders file. Check headers and file format.',
+        error: 'Orders file (ya kam se kam Payment file) upload karein. File me headers check karein.',
       });
     }
 
@@ -74,7 +172,11 @@ router.post('/run', uploadFields, async (req, res) => {
       data: {
         ...report,
         filesMeta: {
-          ordersFile: { name: ordersFile.originalname, rows: ordersRows.length },
+          ordersFile: ordersFile
+            ? { name: ordersFile.originalname, rows: ordersRows.length }
+            : usedDbOrders
+              ? { name: 'Uploaded Orders (DB)', rows: ordersRows.length }
+              : { name: 'Derived from Payment File', rows: ordersRows.length },
           skuListFile: skuListFile ? { name: skuListFile.originalname, rows: skuListRows.length } : null,
           currentPaymentFile: currentPaymentFile
             ? { name: currentPaymentFile.originalname, rows: currentPaymentRows.length }
