@@ -3,6 +3,7 @@ const multer = require('multer');
 const {
   generateBulkCatalogueXlsx,
   generateMeeshoTemplateXlsx,
+  inspectUploadedTemplateXlsx,
   fillUploadedTemplateXlsx,
 } = require('../services/excelService');
 
@@ -62,6 +63,28 @@ router.post('/export-template-xlsx', async (req, res) => {
     return res.status(400).json({
       ok: false,
       error: err.message || 'Failed to generate Meesho template Excel file.',
+    });
+  }
+});
+
+/**
+ * POST /api/listing/inspect-template
+ * Inspects an uploaded Meesho category .xlsx template and returns detected sheet/columns.
+ */
+router.post('/inspect-template', upload.single('templateFile'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Please upload your Meesho sample .xlsx template file (field: templateFile).',
+      });
+    }
+    const data = await inspectUploadedTemplateXlsx(req.file.buffer);
+    return res.json({ ok: true, data });
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err.message || 'Failed to inspect uploaded Excel template.',
     });
   }
 });

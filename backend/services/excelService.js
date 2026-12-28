@@ -309,26 +309,30 @@ async function generateMeeshoTemplateXlsx(products) {
  * Fills ANY uploaded Meesho category .xlsx template with the user's product rows,
  * preserving all original sheets, styling, instructions, and validation sheets.
  */
-async function fillUploadedTemplateXlsx(templateBuffer, products) {
+async function findTemplateTargetSheetAndHeader(templateBuffer) {
   if (!templateBuffer || templateBuffer.length === 0) {
     throw new Error('Uploaded template file is empty.');
   }
-  if (!Array.isArray(products) || products.length === 0) {
-    throw new Error('At least one product row is required.');
-  }
-
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(templateBuffer);
 
-  // Locate the main product upload sheet (avoid Instructions, Return Reasons, Validation Sheet)
   let targetSheet = null;
   let bestScore = -1;
   for (const ws of wb.worksheets) {
     const n = String(ws.name || '').toLowerCase();
     let score = ws.columnCount || 0;
-    if (n.includes('fill this') || n.includes('fill_this')) score += 300;
+    if (n.includes('fill this') || n.includes('fill_this') || n.includes('catalog') || n.includes('product')) {
+      score += 300;
+    }
     if (n.includes('template')) score += 100;
-    if (n.includes('instruction') || n.includes('return') || n.includes('validation') || n.includes('guide') || n.includes('example')) {
+    if (
+      n.includes('instruction') ||
+      n.includes('return') ||
+      n.includes('validation') ||
+      n.includes('guide') ||
+      n.includes('example') ||
+      n.includes('dropdown')
+    ) {
       score -= 300;
     }
     if (score > bestScore) {
@@ -340,11 +344,23 @@ async function fillUploadedTemplateXlsx(templateBuffer, products) {
     throw new Error('Could not find a product template worksheet in the uploaded Excel file.');
   }
 
-  // Find header row (usually row 2, 3, or 4 in Meesho templates)
   let headerRowIdx = 1;
   let maxHits = 0;
-  const headerTargets = ['product_name', 'meesho_price', 'mrp', 'sku_id', 'hsn_id', 'net_weight', 'gst', 'variation', 'image_1'];
-  for (let r = 1; r <= Math.min(10, targetSheet.rowCount); r++) {
+  const headerTargets = [
+    'product_name',
+    'meesho_price',
+    'mrp',
+    'sku_id',
+    'hsn_id',
+    'hsn_code',
+    'net_weight',
+    'gst',
+    'variation',
+    'image_1',
+    'size',
+    'color',
+  ];
+  for (let r = 1; r <= Math.min(12, targetSheet.rowCount); r++) {
     let hits = 0;
     targetSheet.getRow(r).eachCell({ includeEmpty: false }, (cell) => {
       const nk = normalizeHeaderName(getCellText(cell.value));
@@ -356,89 +372,170 @@ async function fillUploadedTemplateXlsx(templateBuffer, products) {
     }
   }
 
-  // Build map: column index -> normalized field key
   const colMap = [];
   targetSheet.getRow(headerRowIdx).eachCell({ includeEmpty: false }, (cell, colIdx) => {
-    const raw = getCellText(cell.value);
+    const raw = getCellText(cell.value).trim();
     const nk = normalizeHeaderName(raw);
     if (nk) colMap.push({ colIdx, nk, raw });
   });
 
-  // Detect first empty data row after header (skip formula-only helper / tutorial link rows)
+  // Detect first writable data row after header (skip tutorial, description, system, or single example row)
   let startRow = headerRowIdx + 1;
-  for (let r = headerRowIdx + 1; r <= Math.min(headerRowIdx + 5, targetSheet.rowCount); r++) {
-    const rowText = getCellText(targetSheet.getRow(r).getCell(1).value).toLowerCase();
-    const rowText4 = getCellText(targetSheet.getRow(r).getCell(4).value).trim();
-    if (rowText.includes('tutorial') || rowText.includes('description') || rowText.includes('for system use')) {
+  for (let r = headerRowIdx + 1; r <= Math.min(headerRowIdx + 6, targetSheet.rowCount); r++) {
+    const row = targetSheet.getRow(r);
+    const sampleTexts = [];
+    for (let c = 1; c <= Math.min(8, targetSheet.columnCount || 8); c++) {
+      const txt = getCellText(row.getCell(c).value).trim();
+      if (txt) sampleTexts.push(txt);
+    }
+    const joined = sampleTexts.join(' ').toLowerCase();
+    if (!joined) break;
+    if (
+      /tutorial|example|sample|description|for system use|do not edit|watch|mandatory|optional|guideline/.test(joined)
+    ) {
       startRow = r + 1;
-    } else if (rowText4 === '' && r >= headerRowIdx + 1) {
-      break;
+      continue;
+    }
+    // If the row right below header is filled (Meesho example row) and the following row is blank, skip it
+    if (r === headerRowIdx + 1 && sampleTexts.length >= 2) {
+      const nextRow = targetSheet.getRow(r + 1);
+      let nextHasData = false;
+      for (let c = 1; c <= Math.min(6, targetSheet.columnCount || 6); c++) {
+        if (getCellText(nextRow.getCell(c).value).trim()) {
+          nextHasData = true;
+          break;
+        }
+      }
+      if (!nextHasData) {
+        startRow = r + 1;
+        continue;
+      }
+    }
+    break;
+  }
+
+  return { wb, targetSheet, headerRowIdx, startRow, colMap };
+}
+
+function pickValueForHeader(nk, raw, item) {
+  if (item.customFields && typeof item.customFields === 'object') {
+    if (item.customFields[nk] !== undefined && item.customFields[nk] !== '') {
+      return item.customFields[nk];
+    }
+    if (raw && item.customFields[raw] !== undefined && item.customFields[raw] !== '') {
+      return item.customFields[raw];
     }
   }
 
-  const pickValueForHeader = (nk, item) => {
-    const aliases = [
-      [['product_name', 'title'], item.productName || item.title],
-      [['variation', 'size'], item.variation || item.size],
-      [['meesho_price', 'selling_price'], item.meeshoPrice ?? item.sellingPrice],
-      [['wrong_defective_return_discount'], item.wrongDefectiveDiscount],
-      [['mrp'], item.mrp],
-      [['gst'], item.gstPct],
-      [['hsn_id', 'hsn_code', 'hsn'], item.hsnId || item.hsnCode],
-      [['net_weight'], item.netWeightGms ?? item.weightGrams],
-      [['inventory', 'stock'], item.inventory],
-      [['country_of_origin'], item.countryOfOrigin || 'India'],
-      [['manufacturer_name'], item.manufacturerName],
-      [['manufacturer_address'], item.manufacturerAddress],
-      [['manufacturer_pincode'], item.manufacturerPincode],
-      [['packer_name'], item.packerName || item.manufacturerName],
-      [['packer_address'], item.packerAddress || item.manufacturerAddress],
-      [['packer_pincode'], item.packerPincode || item.manufacturerPincode],
-      [['importer_name'], (item.countryOfOrigin || 'India').toLowerCase() === 'india' ? 'Not Required' : item.importerName],
-      [['importer_address'], (item.countryOfOrigin || 'India').toLowerCase() === 'india' ? 'Not Required' : item.importerAddress],
-      [['importer_pincode'], (item.countryOfOrigin || 'India').toLowerCase() === 'india' ? 'Not Required' : item.importerPincode],
-      [['color', 'colour'], item.color],
-      [['generic_name'], item.genericName],
-      [['is_assembly_required'], item.isAssemblyRequired],
-      [['material'], item.material],
-      [['net_quantity'], item.netQuantity],
-      [['power_source'], item.powerSource],
-      [['product_breadth', 'breadth', 'width'], item.productBreadth ?? item.widthCm],
-      [['product_height', 'height'], item.productHeight ?? item.heightCm],
-      [['product_length', 'length'], item.productLength ?? item.lengthCm],
-      [['product_unit'], item.productUnit],
-      [['product_weight'], item.productWeight],
-      [['type_of_bulb'], item.typeOfBulb],
-      [['voltage'], item.voltage],
-      [['warranty_period', 'warranty'], item.warrantyPeriod],
-      [['wattage'], item.wattage],
-      [['weight_unit'], item.weightUnit],
-      [['image_1', 'front_image'], item.image1 || item.frontImageUrl],
-      [['image_2'], item.image2 || item.image2Url],
-      [['image_3'], item.image3 || item.image3Url],
-      [['image_4'], item.image4],
-      [['product_id_style_id', 'style_id'], item.styleId],
-      [['sku_id', 'seller_sku', 'sku'], item.skuId || item.sku],
-      [['brand_name'], item.brandName || item.brand],
-      [['group_id'], item.groupId],
-      [['product_description', 'description'], item.productDescription || item.description],
-      [['cm_l_number', 'cml_number'], item.cmlNumber],
-      [['is_number'], item.isNumber],
-      [['brand'], item.brand || item.brandName],
-    ];
-    for (const [keys, val] of aliases) {
-      if (keys.some((k) => nk === k || nk.includes(k))) {
-        return val !== undefined && val !== null && val !== '' ? val : undefined;
-      }
+  const aliases = [
+    [['product_name', 'title'], item.productName || item.title],
+    [['variation', 'size'], item.variation || item.size],
+    [['meesho_price', 'selling_price'], item.meeshoPrice ?? item.sellingPrice],
+    [['wrong_defective_return_discount'], item.wrongDefectiveDiscount],
+    [['mrp'], item.mrp],
+    [['gst'], item.gstPct],
+    [['hsn_id', 'hsn_code', 'hsn'], item.hsnId || item.hsnCode],
+    [['net_weight'], item.netWeightGms ?? item.weightGrams],
+    [['inventory', 'stock'], item.inventory],
+    [['country_of_origin'], item.countryOfOrigin || 'India'],
+    [['manufacturer_name'], item.manufacturerName],
+    [['manufacturer_address'], item.manufacturerAddress],
+    [['manufacturer_pincode'], item.manufacturerPincode],
+    [['packer_name'], item.packerName || item.manufacturerName],
+    [['packer_address'], item.packerAddress || item.manufacturerAddress],
+    [['packer_pincode'], item.packerPincode || item.manufacturerPincode],
+    [['importer_name'], (item.countryOfOrigin || 'India').toLowerCase() === 'india' ? 'Not Required' : item.importerName],
+    [['importer_address'], (item.countryOfOrigin || 'India').toLowerCase() === 'india' ? 'Not Required' : item.importerAddress],
+    [['importer_pincode'], (item.countryOfOrigin || 'India').toLowerCase() === 'india' ? 'Not Required' : item.importerPincode],
+    [['color', 'colour'], item.color],
+    [['generic_name'], item.genericName],
+    [['is_assembly_required'], item.isAssemblyRequired],
+    [['fabric'], item.fabric || item.material],
+    [['material'], item.material],
+    [['pattern'], item.pattern],
+    [['occasion'], item.occasion],
+    [['sleeve_length', 'sleeve'], item.sleeveLength],
+    [['neck'], item.neck],
+    [['fit_shape', 'fit'], item.fitShape],
+    [['net_quantity', 'number_of_items', 'multipack'], item.netQuantity],
+    [['power_source'], item.powerSource],
+    [['product_breadth', 'breadth', 'width'], item.productBreadth ?? item.widthCm],
+    [['product_height', 'height'], item.productHeight ?? item.heightCm],
+    [['product_length', 'length'], item.productLength ?? item.lengthCm],
+    [['product_unit'], item.productUnit],
+    [['product_weight'], item.productWeight],
+    [['type_of_bulb'], item.typeOfBulb],
+    [['voltage'], item.voltage],
+    [['warranty_period', 'warranty'], item.warrantyPeriod],
+    [['wattage'], item.wattage],
+    [['weight_unit'], item.weightUnit],
+    [['image_1', 'front_image'], item.image1 || item.frontImageUrl],
+    [['image_2'], item.image2 || item.image2Url],
+    [['image_3'], item.image3 || item.image3Url],
+    [['image_4'], item.image4],
+    [['product_id_style_id', 'style_id'], item.styleId],
+    [['sku_id', 'seller_sku', 'sku'], item.skuId || item.sku],
+    [['brand_name'], item.brandName || item.brand],
+    [['group_id'], item.groupId],
+    [['product_description', 'description'], item.productDescription || item.description],
+    [['cm_l_number', 'cml_number'], item.cmlNumber],
+    [['is_number'], item.isNumber],
+    [['brand'], item.brand || item.brandName],
+  ];
+  for (const [keys, val] of aliases) {
+    if (keys.some((k) => nk === k || nk.includes(k))) {
+      return val !== undefined && val !== null && val !== '' ? val : undefined;
     }
-    return undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Inspects any uploaded Meesho category .xlsx template and returns detected columns.
+ */
+async function inspectUploadedTemplateXlsx(templateBuffer) {
+  const { targetSheet, headerRowIdx, startRow, colMap } = await findTemplateTargetSheetAndHeader(templateBuffer);
+  const probeItem = {
+    productName: 'x', variation: 'x', meeshoPrice: 1, wrongDefectiveDiscount: 1, mrp: 1, gstPct: 1,
+    hsnId: 'x', netWeightGms: 1, inventory: 1, countryOfOrigin: 'India', manufacturerName: 'x',
+    manufacturerAddress: 'x', manufacturerPincode: '1', packerName: 'x', packerAddress: 'x',
+    packerPincode: '1', importerName: 'x', importerAddress: 'x', importerPincode: '1', color: 'x',
+    genericName: 'x', isAssemblyRequired: 'No', material: 'x', netQuantity: 1, powerSource: 'x',
+    productBreadth: 1, productHeight: 1, productLength: 1, productUnit: 'cm', productWeight: 1,
+    typeOfBulb: 'x', voltage: 'x', warrantyPeriod: 'x', wattage: 'x', weightUnit: 'g',
+    image1: 'x', image2: 'x', image3: 'x', image4: 'x', styleId: 'x', skuId: 'x', brandName: 'x',
+    groupId: 'x', productDescription: 'x', cmlNumber: 'x', isNumber: 'x', brand: 'x',
   };
+  const columns = colMap.map(({ nk, raw }) => {
+    const isSystem = nk.includes('error_status') || nk.includes('error_message');
+    const isKnown = !isSystem && pickValueForHeader(nk, raw, probeItem) !== undefined;
+    return { key: nk, header: raw, isSystem, isKnown };
+  });
+  return {
+    sheetName: targetSheet.name,
+    headerRowIdx,
+    startRow,
+    totalColumns: columns.length,
+    columns,
+  };
+}
+
+/**
+ * Fills ANY user-uploaded Meesho category .xlsx template with product rows,
+ * preserving all original sheets, styling, instructions, and validation sheets.
+ */
+async function fillUploadedTemplateXlsx(templateBuffer, products) {
+  if (!Array.isArray(products) || products.length === 0) {
+    throw new Error('At least one product row is required.');
+  }
+
+  const { wb, targetSheet, startRow, colMap } = await findTemplateTargetSheetAndHeader(templateBuffer);
 
   products.forEach((item, i) => {
     const r = startRow + i;
-    for (const { colIdx, nk } of colMap) {
+    for (const { colIdx, nk, raw } of colMap) {
       if (nk.includes('error_status') || nk.includes('error_message')) continue;
-      const val = pickValueForHeader(nk, item);
+      const val = pickValueForHeader(nk, raw, item);
       if (val !== undefined) {
         const numVal = Number(val);
         const isNumericField =
@@ -451,7 +548,8 @@ async function fillUploadedTemplateXlsx(templateBuffer, products) {
           nk.includes('breadth') ||
           nk.includes('height') ||
           nk.includes('length');
-        targetSheet.getCell(r, colIdx).value = isNumericField && Number.isFinite(numVal) && String(val).trim() !== '' ? numVal : val;
+        targetSheet.getCell(r, colIdx).value =
+          isNumericField && Number.isFinite(numVal) && String(val).trim() !== '' ? numVal : val;
       }
     }
   });
@@ -465,5 +563,6 @@ module.exports = {
   MEESHO_NIGHT_LIGHTS_COLUMNS,
   generateBulkCatalogueXlsx,
   generateMeeshoTemplateXlsx,
+  inspectUploadedTemplateXlsx,
   fillUploadedTemplateXlsx,
 };

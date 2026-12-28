@@ -132,6 +132,8 @@ export function BulkTemplateStudio({ backendUrl, apiKey, onToast }) {
   const [bulkVariations, setBulkVariations] = useState('Free Size');
   const [skuPrefix, setSkuPrefix] = useState('SKU');
   const [uploadedTemplate, setUploadedTemplate] = useState(null);
+  const [templateInfo, setTemplateInfo] = useState(null);
+  const [inspectingTemplate, setInspectingTemplate] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
@@ -153,6 +155,44 @@ export function BulkTemplateStudio({ backendUrl, apiKey, onToast }) {
       }
       return next;
     });
+  };
+
+  const setCustomField = (key) => (e) => {
+    const val = e.target.value;
+    setForm((prev) => ({
+      ...prev,
+      customFields: { ...(prev.customFields || {}), [key]: val },
+    }));
+  };
+
+  const handleTemplateFileSelected = async (file) => {
+    setUploadedTemplate(file);
+    setTemplateInfo(null);
+    if (!file) return;
+    setInspectingTemplate(true);
+    try {
+      const fd = new FormData();
+      fd.append('templateFile', file);
+      const headers = {};
+      if (apiKey && apiKey.trim()) headers['x-api-key'] = apiKey.trim();
+      const res = await fetch(`${baseUrl}/api/listing/inspect-template`, {
+        method: 'POST',
+        headers,
+        body: fd,
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.ok && json.data) {
+        setTemplateInfo(json.data);
+        onToast({
+          variant: 'success',
+          message: `Detected "${json.data.sheetName}" (${json.data.totalColumns} columns, starts at row ${json.data.startRow}).`,
+        });
+      }
+    } catch {
+      // optional inspect failure does not block export
+    } finally {
+      setInspectingTemplate(false);
+    }
   };
 
   const autoDiscountPreview = (() => {
@@ -431,9 +471,17 @@ export function BulkTemplateStudio({ backendUrl, apiKey, onToast }) {
                 type="file"
                 accept=".xlsx"
                 className="sr-only"
-                onChange={(e) => setUploadedTemplate(e.target.files?.[0] || null)}
+                onChange={(e) => handleTemplateFileSelected(e.target.files?.[0] || null)}
               />
             </label>
+            {inspectingTemplate && (
+              <div className="mt-2 text-[11px] text-neutral-500">Reading Meesho Excel columns...</div>
+            )}
+            {templateInfo && (
+              <div className="mt-2 p-2 rounded-md bg-teal-50 border border-teal-200 text-[11px] text-teal-900">
+                Sheet: <strong>{templateInfo.sheetName}</strong> · {templateInfo.totalColumns} cols · Row {templateInfo.startRow}+
+              </div>
+            )}
             <button
               type="button"
               onClick={handleExportIntoUploadedTemplate}
@@ -774,6 +822,36 @@ export function BulkTemplateStudio({ backendUrl, apiKey, onToast }) {
               </div>
             )}
           </Card>
+
+          {templateInfo &&
+            templateInfo.columns?.some((c) => !c.isKnown && !c.isSystem) && (
+              <Card className="border-amber-200 bg-amber-50/40">
+                <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+                  <h3 className="text-sm font-semibold text-amber-900">
+                    Extra Category Fields (from {uploadedTemplate?.name || 'your .xlsx'})
+                  </h3>
+                  <Badge variant="warning">
+                    {templateInfo.columns.filter((c) => !c.isKnown && !c.isSystem).length} extra
+                  </Badge>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {templateInfo.columns
+                    .filter((c) => !c.isKnown && !c.isSystem)
+                    .map((col) => (
+                      <label key={col.key}>
+                        <span className={labelCls}>{col.header}</span>
+                        <input
+                          type="text"
+                          value={(form.customFields && form.customFields[col.key]) || ''}
+                          onChange={setCustomField(col.key)}
+                          placeholder={`Enter ${col.header}`}
+                          className={inputCls}
+                        />
+                      </label>
+                    ))}
+                </div>
+              </Card>
+            )}
 
           {/* Bulk Variant Multiplier */}
           <Card className="bg-teal-50/40 border-teal-200">
