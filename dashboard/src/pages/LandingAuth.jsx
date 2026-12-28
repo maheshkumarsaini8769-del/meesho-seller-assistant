@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Mail, Lock, User, ArrowRight, Layers } from 'lucide-react';
+import { Mail, Lock, User, ArrowRight, Layers, Eye, EyeOff } from 'lucide-react';
 
 export function LandingAuth({ backendUrl, onAuthSuccess }) {
   const [mode, setMode] = useState('login'); // 'login' | 'register'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -28,7 +29,7 @@ export function LandingAuth({ backendUrl, onAuthSuccess }) {
       const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
       const base = (backendUrl || 'http://localhost:8787').replace(/\/+$/, '');
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 4500);
+      const timer = setTimeout(() => controller.abort(), 12000);
 
       let res;
       try {
@@ -152,6 +153,8 @@ export function LandingAuth({ backendUrl, onAuthSuccess }) {
                 <input
                   type="email"
                   required
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@example.com"
@@ -167,14 +170,22 @@ export function LandingAuth({ backendUrl, onAuthSuccess }) {
               <div className="relative">
                 <Lock className="w-4 h-4 text-[#94A3B8] absolute left-3 top-3" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Minimum 6 characters"
-                  className="w-full h-10 pl-9 pr-3 rounded-lg border border-[#E2E8F0] text-sm focus:outline-none focus:ring-2 focus:ring-[#0D9488]"
+                  className="w-full h-10 pl-9 pr-10 rounded-lg border border-[#E2E8F0] text-sm focus:outline-none focus:ring-2 focus:ring-[#0D9488]"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-2 p-1 text-[#64748B] hover:text-[#0F172A] rounded focus:outline-none focus:ring-2 focus:ring-[#0D9488]"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </label>
 
