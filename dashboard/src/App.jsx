@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { Layers, UploadCloud } from 'lucide-react';
 import { Sidebar, ALL_NAV_ITEMS } from './components/Sidebar';
 import { BottomNav } from './components/BottomNav';
@@ -6,16 +6,17 @@ import { Topbar } from './components/Topbar';
 import { Toast } from './components/Toast';
 import { Card } from './components/Card';
 import { EmptyState } from './components/EmptyState';
-import { ProfitCalculator } from './pages/ProfitCalculator';
-import { PnlDashboard } from './pages/PnlDashboard';
-import { ListingBuilder } from './pages/ListingBuilder';
-import { ImageOptimizer } from './pages/ImageOptimizer';
-import { TopSellers } from './pages/TopSellers';
-import { Settings } from './pages/Settings';
-import { AiExpert } from './pages/AiExpert';
 import { LandingAuth } from './pages/LandingAuth';
-import { PaymentReconciliation } from './pages/PaymentReconciliation';
-import { BulkTemplateStudio } from './pages/BulkTemplateStudio';
+
+const ProfitCalculator = lazy(() => import('./pages/ProfitCalculator').then((m) => ({ default: m.ProfitCalculator })));
+const PnlDashboard = lazy(() => import('./pages/PnlDashboard').then((m) => ({ default: m.PnlDashboard })));
+const ListingBuilder = lazy(() => import('./pages/ListingBuilder').then((m) => ({ default: m.ListingBuilder })));
+const ImageOptimizer = lazy(() => import('./pages/ImageOptimizer').then((m) => ({ default: m.ImageOptimizer })));
+const TopSellers = lazy(() => import('./pages/TopSellers').then((m) => ({ default: m.TopSellers })));
+const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
+const AiExpert = lazy(() => import('./pages/AiExpert').then((m) => ({ default: m.AiExpert })));
+const PaymentReconciliation = lazy(() => import('./pages/PaymentReconciliation').then((m) => ({ default: m.PaymentReconciliation })));
+const BulkTemplateStudio = lazy(() => import('./pages/BulkTemplateStudio').then((m) => ({ default: m.BulkTemplateStudio })));
 
 const IS_LOCALHOST =
   typeof window !== 'undefined' &&
@@ -196,6 +197,11 @@ export default function App() {
         />
 
         <main className="flex-1 p-4 md:p-6 pb-20 md:pb-6 max-w-[1440px] w-full mx-auto">
+          <Suspense
+            fallback={
+              <div className="p-6 text-sm text-neutral-500">Loading...</div>
+            }
+          >
           {activePage === 'dashboard' && (
             <ProfitCalculator
               backendUrl={backendUrl}
@@ -295,6 +301,7 @@ export default function App() {
               />
             </Card>
           )}
+          </Suspense>
         </main>
       </div>
 

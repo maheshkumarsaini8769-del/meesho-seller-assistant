@@ -194,6 +194,8 @@ const OFFICIAL_NL_TEMPLATE_PATH = path.join(
   'Night-Lights-Meesho-Official.xlsx'
 );
 
+let cachedOfficialNlBuffer = null;
+
 /**
  * Generates an .xlsx directly from Meesho's OFFICIAL Night Lights Bulk Template
  * preserving all 5 sheets (Instructions, Night-Lights-Fill this, Example Sheet,
@@ -204,12 +206,15 @@ async function generateMeeshoTemplateXlsx(products) {
   if (!Array.isArray(products) || products.length === 0) {
     throw new Error('At least one product row is required to generate the Meesho template.');
   }
-  if (!fs.existsSync(OFFICIAL_NL_TEMPLATE_PATH)) {
-    throw new Error('Official Night Lights template file missing on server.');
+  if (!cachedOfficialNlBuffer) {
+    if (!fs.existsSync(OFFICIAL_NL_TEMPLATE_PATH)) {
+      throw new Error('Official Night Lights template file missing on server.');
+    }
+    cachedOfficialNlBuffer = fs.readFileSync(OFFICIAL_NL_TEMPLATE_PATH);
   }
 
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(OFFICIAL_NL_TEMPLATE_PATH);
+  await wb.xlsx.load(cachedOfficialNlBuffer);
   const ws = wb.getWorksheet('Night-Lights-Fill this');
   if (!ws) {
     throw new Error('Official template sheet "Night-Lights-Fill this" not found.');

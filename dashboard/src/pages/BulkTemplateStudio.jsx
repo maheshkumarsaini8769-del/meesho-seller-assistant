@@ -351,23 +351,23 @@ export function BulkTemplateStudio({ backendUrl, apiKey, onToast }) {
 
   return (
     <div className="space-y-6">
-      {/* Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl bg-gradient-to-r from-slate-900 to-teal-900 text-white shadow-sm">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-lg bg-white border border-neutral-200">
         <div>
-          <h2 className="text-lg font-semibold tracking-tight flex items-center gap-2">
-            <Layers className="w-5 h-5 text-teal-300" />
-            Bulk Template Saver & XLSX Studio
+          <h2 className="text-base font-semibold text-neutral-900 flex items-center gap-2">
+            <Layers className="w-4 h-4 text-brand-600" />
+            Bulk Listing Templates (Official Meesho Format)
           </h2>
-          <p className="text-sm text-slate-200 mt-0.5">
-            Fill once → Save as reusable template → Generate multiple variants → Export exact Meesho bulk-upload <strong>.xlsx</strong> (supports your Night Lights template & custom uploaded templates).
+          <p className="text-xs text-neutral-600 mt-0.5">
+            Fill once, save template, generate variants, and export official 5-sheet <strong>.xlsx</strong> ready to upload on Meesho.
           </p>
         </div>
         <a
           href={`${baseUrl}/api/listing/night-lights-sample`}
-          className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition"
+          className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-md border border-neutral-300 bg-white hover:bg-neutral-50 text-neutral-800 text-xs font-semibold transition"
         >
-          <Download className="w-3.5 h-3.5" />
-          Night Lights Sample .xlsx
+          <Download className="w-3.5 h-3.5 text-brand-600" />
+          Download Official Sample
         </a>
       </div>
 

@@ -219,12 +219,12 @@ export function PaymentReconciliation({ backendUrl, apiKey, onToast }) {
 
   return (
     <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl bg-gradient-to-r from-teal-700 to-teal-600 text-white shadow-sm">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-lg bg-white border border-neutral-200">
         <div>
-          <h2 className="text-lg font-semibold tracking-tight">Payment Reconciliation Studio</h2>
-          <p className="text-sm text-teal-100 mt-0.5">
-            Upload Orders + SKU List + Current & Next Month Payment files to track every rupee received, pending orders, deductions, and true net profit.
+          <h2 className="text-base font-semibold text-neutral-900">Payment Reconciliation</h2>
+          <p className="text-xs text-neutral-600 mt-0.5">
+            Upload Orders, SKU List, Current &amp; Next Month Payment files to check received amount, pending orders, deductions, and net profit.
           </p>
         </div>
         {report && (
@@ -233,7 +233,7 @@ export function PaymentReconciliation({ backendUrl, apiKey, onToast }) {
               type="button"
               onClick={handleExportXlsx}
               disabled={exporting}
-              className="inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-white text-teal-800 text-sm font-semibold hover:bg-teal-50 disabled:opacity-60 transition"
+              className="inline-flex items-center gap-2 h-9 px-3.5 rounded-md bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700 disabled:opacity-60 transition"
             >
               <Download className="w-4 h-4" />
               {exporting ? 'Exporting...' : 'Download Excel (.xlsx)'}
@@ -241,10 +241,10 @@ export function PaymentReconciliation({ backendUrl, apiKey, onToast }) {
             <button
               type="button"
               onClick={() => setReport(null)}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-teal-800/60 hover:bg-teal-800 text-white text-xs font-medium transition"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-medium transition"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              New Report
+              Reset
             </button>
           </div>
         )}
