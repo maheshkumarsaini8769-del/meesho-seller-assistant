@@ -360,10 +360,15 @@ async function findTemplateTargetSheetAndHeader(templateBuffer) {
     'size',
     'color',
   ];
+  const extractHeaderTitle = (cellVal) => {
+    const full = getCellText(cellVal);
+    return full.split(/\r?\n/).map((s) => s.trim()).find(Boolean) || full.trim();
+  };
+
   for (let r = 1; r <= Math.min(12, targetSheet.rowCount); r++) {
     let hits = 0;
     targetSheet.getRow(r).eachCell({ includeEmpty: false }, (cell) => {
-      const nk = normalizeHeaderName(getCellText(cell.value));
+      const nk = normalizeHeaderName(extractHeaderTitle(cell.value));
       if (nk && headerTargets.some((t) => nk.includes(t))) hits += 1;
     });
     if (hits > maxHits) {
@@ -374,7 +379,7 @@ async function findTemplateTargetSheetAndHeader(templateBuffer) {
 
   const colMap = [];
   targetSheet.getRow(headerRowIdx).eachCell({ includeEmpty: false }, (cell, colIdx) => {
-    const raw = getCellText(cell.value).trim();
+    const raw = extractHeaderTitle(cell.value);
     const nk = normalizeHeaderName(raw);
     if (nk) colMap.push({ colIdx, nk, raw });
   });
