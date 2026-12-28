@@ -8,6 +8,8 @@ import {
   FileSpreadsheet,
   Image as ImageIcon,
   Settings,
+  Scale,
+  Layers,
   X,
 } from 'lucide-react';
 
@@ -19,6 +21,8 @@ const PRIMARY_MOBILE_TABS = [
 ];
 
 const MORE_ITEMS = [
+  { id: 'reconciliation', label: 'Payment Reconcile', icon: Scale },
+  { id: 'bulk-templates', label: 'Bulk Templates', icon: Layers },
   { id: 'listing-builder', label: 'Listing Writer', icon: FileSpreadsheet },
   { id: 'image-optimizer', label: 'Image Optimizer', icon: ImageIcon },
   { id: 'settings', label: 'Settings', icon: Settings },
