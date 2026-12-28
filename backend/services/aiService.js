@@ -69,8 +69,8 @@ function getGeminiModels() {
   const candidates = [
     process.env.GEMINI_MODEL,
     'gemini-2.5-flash',
-    'gemini-2.0-flash',
-    'gemini-1.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-3.8-flash',
   ].filter(Boolean);
   return [...new Set(candidates)];
 }
@@ -88,20 +88,29 @@ async function requestGemini(apiKey, prompt, { jsonMode = false, inlineParts = [
       ? { temperature: 0.5, responseMimeType: 'application/json' }
       : { temperature: 0.4 };
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig,
-      }),
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig,
+        }),
+        signal: controller.signal,
+      });
 
-    const json = await res.json().catch(() => null);
-    if (res.ok) {
-      return json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const json = await res.json().catch(() => null);
+      if (res.ok) {
+        return json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      }
+      lastError = new Error(json?.error?.message || `Gemini API HTTP ${res.status}`);
+    } catch (err) {
+      lastError = err;
+    } finally {
+      clearTimeout(timer);
     }
-    lastError = new Error(json?.error?.message || `Gemini API HTTP ${res.status}`);
   }
 
   throw lastError || new Error('Gemini API request failed.');
@@ -193,32 +202,83 @@ async function callGroqText(apiKey, prompt) {
   return json?.choices?.[0]?.message?.content || '';
 }
 
-function buildDbFallbackAnswer(dbContext) {
+function buildDbFallbackAnswer(question, dbContext) {
   const totalOrders = dbContext?.summary?.totalOrders || 0;
   if (totalOrders === 0) {
-    return 'Abhi aapke account me koi CSV/Excel order report uploaded nahi hai (0 orders). Pehle Products / Upload Report me apni Meesho Orders ya Payments CSV upload karein, phir main aapke top-selling, loss-making, aur daily sales ke exact numbers bata paunga.';
+    return 'Abhi aapke account me koi CSV/Excel order report uploaded nahi hai (0 orders). Pehle **Upload CSV / Excel** button se apni Meesho Orders ya Payments CSV/Excel upload karein, phir main aapke exact numbers se jawab dunga.';
   }
 
-  const lines = [`Uploaded report summary (${totalOrders} orders):`];
-  const latest = dbContext?.latestDateSales;
-  if (latest?.latestDate && latest?.topSkus?.length) {
-    const topToday = latest.topSkus[0];
-    lines.push(
-      `• Latest date (${latest.latestDate}) highest selling: ${topToday.sku} (${topToday.units} units, ₹${topToday.revenue}).`
-    );
+  const q = String(question || '').toLowerCase();
+  const s = dbContext.summary || {};
+  const lossSkus = dbContext.topLossOrLowestSkus || [];
+  const topProfit = dbContext.topProfitableSkus || [];
+  const topSelling = dbContext.topSellingByUnitsSkus || [];
+  const latest = dbContext.latestDateSales || {};
+  const recon = dbContext.reconciliationSummary || {};
+  const couriers = dbContext.couriers || [];
+  const states = dbContext.states || [];
+
+  const fmtSku = (r) =>
+    `**${r.sku}** (${(r.productName || '').slice(0, 40) || 'Product'}): ${r.unitsSold ?? 0} units sold, Profit **₹${r.estimatedProfit ?? 0}** (${r.marginPct ?? 0}%), RTO ${r.rtoPct ?? 0}%, CRR ${r.crrPct ?? 0}%`;
+
+  if (/loss|nuksan|kam|low|worst/.test(q)) {
+    const lines = [`### Sabse Kam Profit / Loss-Making SKUs (${totalOrders} Orders)`];
+    lossSkus.slice(0, 5).forEach((r) => lines.push(`- ${fmtSku(r)}`));
+    return lines.join('\n');
   }
-  const topSelling = dbContext?.topSellingByUnitsSkus?.[0];
-  if (topSelling) {
-    lines.push(
-      `• Overall highest selling SKU: ${topSelling.sku} (${topSelling.unitsSold} units sold, Net Profit ₹${topSelling.estimatedProfit}).`
-    );
+
+  if (/rto|return|crr|courier|state/.test(q)) {
+    const lines = [
+      `### Return & RTO Breakdown (${totalOrders} Orders)`,
+      `- Overall **RTO Rate:** ${s.rtoPct ?? 0}% | **Customer Return (CRR):** ${s.crrPct ?? 0}%`,
+    ];
+    if (couriers.length) {
+      lines.push('### Top Couriers');
+      couriers.slice(0, 4).forEach((c) =>
+        lines.push(`- **${c.courier}**: ${c.totalOrders} orders, RTO ${c.rtoPct ?? 0}%`)
+      );
+    }
+    if (states.length) {
+      lines.push('### Top States');
+      states.slice(0, 4).forEach((st) =>
+        lines.push(`- **${st.state}**: ${st.totalOrders} orders, RTO ${st.rtoPct ?? 0}%`)
+      );
+    }
+    return lines.join('\n');
   }
-  const topLoss = dbContext?.topLossOrLowestSkus?.[0];
-  if (topLoss) {
-    lines.push(
-      `• Lowest/Loss SKU: ${topLoss.sku} (Est. Profit ₹${topLoss.estimatedProfit}, CRR ${topLoss.crrPct ?? 0}%).`
-    );
+
+  if (/settlement|payment|bank|pending|mismatch|payout/.test(q)) {
+    return [
+      `### Bank Settlement & Reconciliation (${recon.totalRecords ?? totalOrders} Records)`,
+      `- **Expected Payout:** ₹${recon.expectedPayoutTotal ?? 0}`,
+      `- **Actual Bank Credit:** ₹${recon.actualBankCreditTotal ?? 0}`,
+      `- **Pending Settlement:** ₹${recon.pendingSettlementTotal ?? 0}`,
+      `- **Difference / Mismatch:** ₹${recon.differenceTotal ?? 0} (**${recon.mismatchCount ?? 0}** mismatches)`,
+    ].join('\n');
   }
+
+  if (/highest|bika|top|best|scale|test|profit/.test(q)) {
+    const lines = [`### Top Selling & Profitable SKUs (${totalOrders} Orders)`];
+    if (latest?.latestDate && latest?.topSkus?.length) {
+      const t = latest.topSkus[0];
+      lines.push(`- **Latest Date (${latest.latestDate}):** ${t.sku} (${t.units} units, ₹${t.revenue})`);
+    }
+    topSelling.slice(0, 3).forEach((r) => lines.push(`- ${fmtSku(r)}`));
+    if (topProfit.length) {
+      lines.push('### Highest Profit SKUs');
+      topProfit.slice(0, 3).forEach((r) => lines.push(`- ${fmtSku(r)}`));
+    }
+    return lines.join('\n');
+  }
+
+  const lines = [
+    `### Business Snapshot (${totalOrders} Orders, ${s.totalSkus ?? 0} SKUs)`,
+    `- **Revenue:** ₹${s.totalRevenue ?? 0} | **Est. Profit:** ₹${s.totalProfit ?? 0} (${s.avgMarginPct ?? 0}%)`,
+    `- **RTO:** ${s.rtoPct ?? 0}% | **CRR:** ${s.crrPct ?? 0}%`,
+    `- **Pending Settlement:** ₹${recon.pendingSettlementTotal ?? 0} (${recon.mismatchCount ?? 0} mismatches)`,
+  ];
+  if (topSelling[0]) lines.push(`- **Top Selling SKU:** ${fmtSku(topSelling[0])}`);
+  if (lossSkus[0]) lines.push(`- **Lowest/Loss SKU:** ${fmtSku(lossSkus[0])}`);
   return lines.join('\n');
 }
 
@@ -235,8 +295,8 @@ async function answerBusinessQuestion({ question, dbContext, provider = 'gemini'
 
   const prompt = [
     'You are a Meesho Seller Business Analyst.',
-    'Answer the seller question concisely using ONLY the grounded database metrics below.',
-    'If the database has 0 orders, tell the seller to upload an Orders/Payments CSV/Excel in P&L first. Never invent numbers.',
+    'Answer the seller question concisely in Hinglish using ONLY the grounded database metrics below.',
+    'If the database has 0 orders, tell the seller to upload an Orders/Payments CSV/Excel first. Never invent numbers.',
     '',
     'DATABASE CONTEXT (JSON):',
     JSON.stringify(dbContext),
@@ -266,7 +326,7 @@ async function answerBusinessQuestion({ question, dbContext, provider = 'gemini'
   }
 
   if (!answer || !answer.trim()) {
-    answer = buildDbFallbackAnswer(dbContext);
+    answer = buildDbFallbackAnswer(question, dbContext);
   }
 
   return { answer: answer.trim(), groundedOrders: dbContext?.summary?.totalOrders || 0 };
