@@ -68,9 +68,10 @@ function buildPrompt({ productSummary, category, attributes }) {
 function getGeminiModels() {
   const candidates = [
     process.env.GEMINI_MODEL,
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-3.8-flash',
+    'gemini-flash-latest',
+    'gemini-flash-lite-latest',
+    'gemini-3-flash-preview',
+    'gemini-3.1-flash-lite-preview',
   ].filter(Boolean);
   return [...new Set(candidates)];
 }
@@ -221,13 +222,13 @@ function buildDbFallbackAnswer(question, dbContext) {
   const fmtSku = (r) =>
     `**${r.sku}** (${(r.productName || '').slice(0, 40) || 'Product'}): ${r.unitsSold ?? 0} units sold, Profit **₹${r.estimatedProfit ?? 0}** (${r.marginPct ?? 0}%), RTO ${r.rtoPct ?? 0}%, CRR ${r.crrPct ?? 0}%`;
 
-  if (/loss|nuksan|kam|low|worst/.test(q)) {
+  if (/loss|nuksan|kam|low|worst|ghata|band|pause/.test(q)) {
     const lines = [`### Sabse Kam Profit / Loss-Making SKUs (${totalOrders} Orders)`];
     lossSkus.slice(0, 5).forEach((r) => lines.push(`- ${fmtSku(r)}`));
     return lines.join('\n');
   }
 
-  if (/rto|return|crr|courier|state/.test(q)) {
+  if (/rto|return|crr|courier|state|cancel/.test(q)) {
     const lines = [
       `### Return & RTO Breakdown (${totalOrders} Orders)`,
       `- Overall **RTO Rate:** ${s.rtoPct ?? 0}% | **Customer Return (CRR):** ${s.crrPct ?? 0}%`,
@@ -247,7 +248,7 @@ function buildDbFallbackAnswer(question, dbContext) {
     return lines.join('\n');
   }
 
-  if (/settlement|payment|bank|pending|mismatch|payout/.test(q)) {
+  if (/settlement|payment|bank|pending|mismatch|payout|paisa|paise|credit/.test(q)) {
     return [
       `### Bank Settlement & Reconciliation (${recon.totalRecords ?? totalOrders} Records)`,
       `- **Expected Payout:** ₹${recon.expectedPayoutTotal ?? 0}`,
@@ -257,7 +258,7 @@ function buildDbFallbackAnswer(question, dbContext) {
     ].join('\n');
   }
 
-  if (/highest|bika|top|best|scale|test|profit/.test(q)) {
+  if (/highest|bik|bika|top|best|scale|test|profit|sell|sales|revenue|margin/.test(q)) {
     const lines = [`### Top Selling & Profitable SKUs (${totalOrders} Orders)`];
     if (latest?.latestDate && latest?.topSkus?.length) {
       const t = latest.topSkus[0];
