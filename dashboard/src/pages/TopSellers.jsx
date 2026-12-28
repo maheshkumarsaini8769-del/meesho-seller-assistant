@@ -7,8 +7,11 @@ import { Skeleton } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 
 const CATEGORIES = [
-  'All Categories (Overall Top)',
   'Home & Kitchen',
+  'Kitchen Storage & Containers',
+  'Home Decor',
+  'Bedsheets & Curtains',
+  'All Categories (Overall Top)',
   'Women Kurtis',
   'Sarees',
   'Lehenga Choli',
@@ -29,9 +32,6 @@ const CATEGORIES = [
   'Analog Watches',
   'Wireless Earbuds',
   'Mobile Covers & Accessories',
-  'Home Decor',
-  'Bedsheets & Curtains',
-  'Kitchen Storage & Containers',
   'Beauty & Skincare',
 ];
 
@@ -43,7 +43,7 @@ export function TopSellers({ backendUrl, apiKey, onToast, onOpenSettings }) {
     sessionStorage.getItem('meesho_shared_url') ? 'url' : 'sellers'
   );
   const [viewMode, setViewMode] = useState('grid');
-  const [category, setCategory] = useState(CATEGORIES[0]);
+  const [category, setCategory] = useState('Home & Kitchen');
   const [loading, setLoading] = useState(false);
   const [missingKey, setMissingKey] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -266,23 +266,43 @@ export function TopSellers({ backendUrl, apiKey, onToast, onOpenSettings }) {
       key: 'estDailyOrders',
       label: 'Daily Orders (Est.)',
       align: 'right',
-      render: (r) => (
-        <span
-          className="font-medium text-neutral-900"
-          title={
-            r.velocitySource === 'history_delta'
-              ? `Tracked +${r.ratingDelta} ratings over ${r.daysTracked} day(s) (~10% buyers rate)`
-              : 'Baseline estimate from total Meesho ratings; next-day refresh uses real rating delta'
-          }
-        >
-          {r.estDailyOrders > 0 ? `~${r.estDailyOrders}/day` : '<1/day'}
-          {r.velocitySource === 'history_delta' && r.ratingDelta > 0 && (
-            <span className="ml-1 text-[11px] text-success-600">
-              (+{r.ratingDelta}/{r.daysTracked}d)
+      render: (r) => {
+        const count = Math.max(0, Number(r.ratingCount || r.reviewCount || 0));
+        const est =
+          r.estDailyOrders != null
+            ? Number(r.estDailyOrders)
+            : count > 0
+              ? Math.max(1, Math.round((count * 10) / 180))
+              : 0;
+        const isDelta = r.velocitySource === 'history_delta' && r.ratingDelta > 0;
+        return (
+          <div
+            className="inline-flex flex-col items-end"
+            title={
+              isDelta
+                ? `Real rating growth: +${r.ratingDelta} ratings in ${r.daysTracked} day(s) × 10`
+                : count > 0
+                  ? `Calculated from ${count.toLocaleString('en-IN')} total ratings (ratings × 10 ÷ 180). Refresh next day for real rating delta.`
+                  : 'No rating count available yet'
+            }
+          >
+            <span className="font-medium text-neutral-900">
+              {est > 0 ? `~${est.toLocaleString('en-IN')}/day` : '<1/day'}
             </span>
-          )}
-        </span>
-      ),
+            <span
+              className={`text-[10px] font-medium ${
+                isDelta ? 'text-success-600' : 'text-amber-700'
+              }`}
+            >
+              {isDelta
+                ? `Real Δ (+${r.ratingDelta}/${r.daysTracked}d)`
+                : count > 0
+                  ? `Rating Est. (${count.toLocaleString('en-IN')})`
+                  : 'No ratings'}
+            </span>
+          </div>
+        );
+      },
     },
     {
       key: 'shippingCharges',
@@ -865,20 +885,40 @@ export function TopSellers({ backendUrl, apiKey, onToast, onOpenSettings }) {
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs text-neutral-700">
-                  <span
-                    title={
-                      item.velocitySource === 'history_delta'
-                        ? `Tracked +${item.ratingDelta} ratings over ${item.daysTracked} day(s) (~10% buyers rate)`
-                        : 'Baseline estimate from total Meesho ratings; next-day refresh uses real rating delta'
-                    }
-                  >
-                    Est. {item.estDailyOrders > 0 ? `~${item.estDailyOrders}/day` : '<1/day'}
-                    {item.velocitySource === 'history_delta' && item.ratingDelta > 0 && (
-                      <span className="ml-1 text-success-600 font-medium">
-                        (+{item.ratingDelta}/{item.daysTracked}d)
+                  {(() => {
+                    const count = Math.max(0, Number(item.ratingCount || item.reviewCount || 0));
+                    const est =
+                      item.estDailyOrders != null
+                        ? Number(item.estDailyOrders)
+                        : count > 0
+                          ? Math.max(1, Math.round((count * 10) / 180))
+                          : 0;
+                    const isDelta = item.velocitySource === 'history_delta' && item.ratingDelta > 0;
+                    return (
+                      <span
+                        title={
+                          isDelta
+                            ? `Real rating growth: +${item.ratingDelta} ratings in ${item.daysTracked} day(s) × 10`
+                            : count > 0
+                              ? `Calculated from ${count.toLocaleString('en-IN')} total ratings (ratings × 10 ÷ 180). Refresh next day for real rating delta.`
+                              : 'No rating count available yet'
+                        }
+                      >
+                        Est. {est > 0 ? `~${est.toLocaleString('en-IN')}/day` : '<1/day'}
+                        <span
+                          className={`ml-1 text-[10px] font-medium ${
+                            isDelta ? 'text-success-600' : 'text-amber-700'
+                          }`}
+                        >
+                          {isDelta
+                            ? `Real Δ (+${item.ratingDelta}/${item.daysTracked}d)`
+                            : count > 0
+                              ? 'Rating Est.'
+                              : ''}
+                        </span>
                       </span>
-                    )}
-                  </span>
+                    );
+                  })()}
                   <span>
                     Ship: {item.shippingCharges > 0 ? `₹${item.shippingCharges}` : 'Free'}
                     {item.stateCode ? ` • ${item.stateCode}` : ''}

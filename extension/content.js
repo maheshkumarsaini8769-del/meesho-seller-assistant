@@ -831,7 +831,7 @@
       try {
         let cardEl = anchor;
         let imgEl = cardEl.querySelector('img');
-        let cardText = (cardEl.textContent || '').trim();
+        let cardText = (cardEl.innerText || cardEl.textContent || '').trim();
 
         // Walk up up to 4 levels if anchor only wraps the image or title
         for (let up = 0; up < 4 && (!imgEl || !/₹\s*\d+/.test(cardText)); up++) {
@@ -845,7 +845,7 @@
           if (uniqueLinks.size > 1) break;
           cardEl = parent;
           imgEl = cardEl.querySelector('img');
-          cardText = (cardEl.textContent || '').trim();
+          cardText = (cardEl.innerText || cardEl.textContent || '').trim();
         }
 
         if (cardEl.querySelector(`[${INLINE_ATTR}="1"]`)) continue;
@@ -869,7 +869,7 @@
         const price = meta?.price || meta?.minPrice || domPrice;
         if (!price) continue;
 
-        const ratingCountMatch = cardText.match(/(\d[\d,]*)\s*(?:Ratings?|Reviews?)/i);
+        const ratingCountMatch = cardText.match(/(?:^|[\s(])(\d[\d,]*)\s*(?:Ratings?|Reviews?)\b/i);
         const domRatingCount = ratingCountMatch ? Number(ratingCountMatch[1].replace(/,/g, '')) : 0;
         const ratingCount = meta?.ratingCount || domRatingCount;
 

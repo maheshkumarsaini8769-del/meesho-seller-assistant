@@ -58,6 +58,7 @@ function buildOverallTopSellers(db, extraSellers = []) {
       byKey.set(k, {
         ...s,
         estDailyOrders,
+        velocitySource: s.velocitySource || 'baseline',
         subCategory: s.subCategory || row.category,
       });
     }
@@ -124,10 +125,25 @@ router.get('/', async (req, res) => {
     if (!forceRefresh) {
       const cached = getCachedCategory(db, category);
       if (cached && Array.isArray(cached.payload?.sellers) && cached.payload.sellers.length > 0) {
+        const normalizedSellers = cached.payload.sellers.map((s) => {
+          const count = Math.max(0, Number(s.ratingCount || s.reviewCount || 0));
+          const estDailyOrders =
+            s.estDailyOrders != null
+              ? Number(s.estDailyOrders)
+              : count > 0
+                ? Math.max(1, Math.round((count * 10) / 180))
+                : 0;
+          return {
+            ...s,
+            estDailyOrders,
+            velocitySource: s.velocitySource || 'baseline',
+          };
+        });
         return res.json({
           ok: true,
           data: {
             ...cached.payload,
+            sellers: normalizedSellers,
             cached: true,
             lastUpdated: new Date(cached.fetchedAt).toISOString(),
             cacheStats: getCacheStats(),
