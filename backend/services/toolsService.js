@@ -268,8 +268,8 @@ async function findProductRankInCatalog({ keyword, productId = '', sellerName = 
     throw new Error('Search keyword or category is required.');
   }
 
-  const res = await fetchTopSellers(query, { maxResults: 40 });
-  const items = Array.isArray(res?.sellers) ? res.sellers : [];
+  const res = await fetchTopSellers({ category: query });
+  const items = Array.isArray(res?.sellers) ? res.sellers : Array.isArray(res?.items) ? res.items : [];
 
   const targetId = String(productId || '').trim().toLowerCase();
   const targetSeller = String(sellerName || '').trim().toLowerCase();
