@@ -26,9 +26,33 @@ const TABS = [
   { id: 'rate-card', label: 'SKU & Rate Card', icon: Tag },
 ];
 
-export function SellerTools({ backendUrl, apiKey, onToast }) {
+const SCREEN_META = {
+  'label-crop': {
+    title: 'Label Crop',
+    subtitle: 'Shipping label PDF upload karein, invoice cut karke Thermal (4×6") ya A4 (4 labels/page) print-ready PDF download karein.',
+  },
+  'fake-scanner': {
+    title: 'Fake & High-RTO Order Scanner',
+    subtitle: 'Dispatch se pehle high-risk, bulk-qty aur RTO-prone orders pakdein.',
+  },
+  'find-product': {
+    title: 'Find My Product',
+    subtitle: 'Buyer search keyword par apni product rank aur market price check karein.',
+  },
+  'photo-listing': {
+    title: 'Photo to AI Listing',
+    subtitle: 'Product photo upload karein aur 1 click me SEO Title, Description aur Keywords paayein.',
+  },
+  'rate-card': {
+    title: 'SKU & Rate Card',
+    subtitle: 'Apne SKU ki cost, packaging aur shipping save karke Break-Even aur Target Selling Price dekhein.',
+  },
+};
+
+export function SellerTools({ backendUrl, apiKey, onToast, lockedTab = null }) {
   const baseUrl = backendUrl.replace(/\/+$/, '');
-  const [activeTab, setActiveTab] = useState('label-crop');
+  const [activeTab, setActiveTab] = useState(lockedTab || 'label-crop');
+  const currentTab = lockedTab || activeTab;
 
   // Label Crop state
   const [pdfFile, setPdfFile] = useState(null);
@@ -299,41 +323,46 @@ export function SellerTools({ backendUrl, apiKey, onToast }) {
     }
   };
 
+  const meta = SCREEN_META[currentTab] || {
+    title: 'Seller Toolkit',
+    subtitle: 'Label Crop, Fake Order Scanner, Find My Product, Photo to Listing, aur SKU Rate Card.',
+  };
+
   return (
     <div className="space-y-5">
-      {/* Header + Tabs */}
+      {/* Header (+ optional Tabs only when not locked to a dedicated screen) */}
       <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-lg bg-white border border-neutral-200">
         <div>
-          <h2 className="text-base font-semibold text-neutral-900">Seller Toolkit</h2>
-          <p className="text-xs text-neutral-600 mt-0.5">
-            Label Crop (Thermal &amp; A4), Fake/RTO Order Scanner, Find My Product rank checker, and Photo-to-Listing.
-          </p>
+          <h2 className="text-base font-semibold text-neutral-900">{meta.title}</h2>
+          <p className="text-xs text-neutral-600 mt-0.5">{meta.subtitle}</p>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {TABS.map((t) => {
-            const Icon = t.icon;
-            const active = activeTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setActiveTab(t.id)}
-                className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-md text-xs font-semibold transition ${
-                  active
-                    ? 'bg-brand-600 text-white'
-                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
+        {!lockedTab && (
+          <div className="flex flex-wrap gap-1.5">
+            {TABS.map((t) => {
+              const Icon = t.icon;
+              const active = currentTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id)}
+                  className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-md text-xs font-semibold transition ${
+                    active
+                      ? 'bg-brand-600 text-white'
+                      : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Tab 1: Label Crop */}
-      {activeTab === 'label-crop' && (
+      {currentTab === 'label-crop' && (
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div>
@@ -408,7 +437,7 @@ export function SellerTools({ backendUrl, apiKey, onToast }) {
       )}
 
       {/* Tab 2: Fake Order Scanner */}
-      {activeTab === 'fake-scanner' && (
+      {currentTab === 'fake-scanner' && (
         <div className="space-y-4">
           <Card>
             <h3 className="text-sm font-semibold text-neutral-900 mb-1">
@@ -545,7 +574,7 @@ export function SellerTools({ backendUrl, apiKey, onToast }) {
       )}
 
       {/* Tab 3: Find My Product */}
-      {activeTab === 'find-product' && (
+      {currentTab === 'find-product' && (
         <div className="space-y-4">
           <Card>
             <h3 className="text-sm font-semibold text-neutral-900 mb-1">
@@ -668,7 +697,7 @@ export function SellerTools({ backendUrl, apiKey, onToast }) {
       )}
 
       {/* Tab 4: Photo to Listing */}
-      {activeTab === 'photo-listing' && (
+      {currentTab === 'photo-listing' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <Card>
             <h3 className="text-sm font-semibold text-neutral-900 mb-1">
@@ -757,7 +786,7 @@ export function SellerTools({ backendUrl, apiKey, onToast }) {
       )}
 
       {/* Tab 5: SKU & Rate Card */}
-      {activeTab === 'rate-card' && (
+      {currentTab === 'rate-card' && (
         <div className="space-y-4">
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">

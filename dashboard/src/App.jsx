@@ -227,11 +227,12 @@ export default function App() {
             />
           )}
 
-          {activePage === 'seller-tools' && (
+          {['seller-tools', 'label-crop', 'fake-scanner', 'find-product', 'photo-listing', 'rate-card'].includes(activePage) && (
             <SellerTools
               backendUrl={backendUrl}
               apiKey={apiKey}
               onToast={handleToast}
+              lockedTab={activePage === 'seller-tools' ? null : activePage}
             />
           )}
 

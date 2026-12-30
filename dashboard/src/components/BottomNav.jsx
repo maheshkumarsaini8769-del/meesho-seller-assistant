@@ -10,7 +10,11 @@ import {
   Settings,
   Scale,
   Layers,
-  Wrench,
+  Scissors,
+  ShieldAlert,
+  Search,
+  Camera,
+  Tag,
   X,
 } from 'lucide-react';
 
@@ -22,7 +26,11 @@ const PRIMARY_MOBILE_TABS = [
 ];
 
 const MORE_ITEMS = [
-  { id: 'seller-tools', label: 'Seller Toolkit', icon: Wrench },
+  { id: 'label-crop', label: 'Label Crop', icon: Scissors },
+  { id: 'fake-scanner', label: 'Fake Order Scan', icon: ShieldAlert },
+  { id: 'find-product', label: 'Find My Product', icon: Search },
+  { id: 'photo-listing', label: 'Photo to Listing', icon: Camera },
+  { id: 'rate-card', label: 'SKU Rate Card', icon: Tag },
   { id: 'reconciliation', label: 'Payment Reconcile', icon: Scale },
   { id: 'bulk-templates', label: 'Bulk Templates', icon: Layers },
   { id: 'listing-builder', label: 'Listing Writer', icon: FileSpreadsheet },
