@@ -29,6 +29,39 @@ const DEFAULT_BACKEND_URL =
 
 const VALID_PAGES = new Set(ALL_NAV_ITEMS.map((n) => n.id));
 
+class ChunkErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch() {
+    if (!sessionStorage.getItem('meesho_chunk_reloaded')) {
+      sessionStorage.setItem('meesho_chunk_reloaded', '1');
+      window.location.reload();
+    }
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="p-6 text-center space-y-3">
+          <div className="text-sm font-semibold text-neutral-900">App update ready</div>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="h-9 px-4 rounded-lg bg-brand-600 text-white text-xs font-semibold"
+          >
+            Tap to Refresh
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function getInitialPage() {
   const hash = window.location.hash.replace(/^#/, '');
   if (VALID_PAGES.has(hash)) return hash;
@@ -224,6 +257,7 @@ export default function App() {
             ))}
           </div>
 
+          <ChunkErrorBoundary>
           <Suspense
             fallback={
               <div className="p-6 text-sm text-neutral-500">Loading...</div>
@@ -318,26 +352,19 @@ export default function App() {
             />
           )}
 
-          {activePage !== 'dashboard' &&
-            activePage !== 'reconciliation' &&
-            activePage !== 'bulk-templates' &&
-            activePage !== 'pnl' &&
-            activePage !== 'listing-builder' &&
-            activePage !== 'image-optimizer' &&
-            activePage !== 'top-sellers' &&
-            activePage !== 'ai-expert' &&
-            activePage !== 'settings' && (
+          {!VALID_PAGES.has(activePage) && (
             <Card>
               <EmptyState
                 icon={Layers}
-                title={`${currentNav.label} — Upcoming Milestone`}
-                description="Milestone 1 delivers the Read-Only Extension, Backend Profit Engine, and Dashboard Profit Calculator. This module will be added in the next milestone."
+                title="Page Not Found"
+                description="Select a tool from the navigation menu."
                 actionLabel="Back to Profit Calculator"
                 onAction={() => handleSelectPage('dashboard')}
               />
             </Card>
           )}
           </Suspense>
+          </ChunkErrorBoundary>
         </main>
       </div>
 
