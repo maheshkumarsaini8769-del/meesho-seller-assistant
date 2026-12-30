@@ -198,7 +198,7 @@ export default function App() {
         />
 
         <main className="flex-1 p-4 md:p-6 pb-20 md:pb-6 max-w-[1440px] w-full mx-auto">
-          <div className="md:hidden flex items-center gap-2 overflow-x-auto pb-3 mb-3 border-b border-neutral-200 no-scrollbar">
+          <div className="md:hidden flex items-center gap-2 overflow-x-auto pb-2.5 mb-3 border-b border-neutral-200 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
             {[
               { id: 'dashboard', label: 'Calculator' },
               { id: 'label-crop', label: 'Label Crop' },
