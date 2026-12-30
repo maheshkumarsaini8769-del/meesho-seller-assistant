@@ -234,13 +234,13 @@ export default function App() {
           <div className="md:hidden flex items-center gap-2 overflow-x-auto pb-2.5 mb-3 border-b border-neutral-200 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
             {[
               { id: 'dashboard', label: 'Calculator' },
+              { id: 'bulk-templates', label: 'Bulk Listing' },
               { id: 'label-crop', label: 'Label Crop' },
               { id: 'fake-scanner', label: 'Fake Order Scan' },
               { id: 'find-product', label: 'Find My Product' },
               { id: 'photo-listing', label: 'Photo to Listing' },
               { id: 'rate-card', label: 'SKU Rate Card' },
               { id: 'reconciliation', label: 'Reconcile' },
-              { id: 'bulk-templates', label: 'Bulk Excel' },
             ].map((pill) => (
               <button
                 key={pill.id}

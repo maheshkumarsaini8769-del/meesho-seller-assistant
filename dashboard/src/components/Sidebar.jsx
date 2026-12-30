@@ -21,7 +21,7 @@ import {
 export const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'reconciliation', label: 'Payment Reconcile', icon: Scale },
-  { id: 'bulk-templates', label: 'Bulk Templates', icon: Layers },
+  { id: 'bulk-templates', label: 'Bulk Listing', icon: Layers },
   { id: 'label-crop', label: 'Label Crop', icon: Scissors },
   { id: 'fake-scanner', label: 'Fake Order Scan', icon: ShieldAlert },
   { id: 'find-product', label: 'Find My Product', icon: Search },

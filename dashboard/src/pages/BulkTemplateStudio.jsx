@@ -437,10 +437,10 @@ export function BulkTemplateStudio({ backendUrl, apiKey, onToast }) {
         <div>
           <h2 className="text-base font-semibold text-neutral-900 flex items-center gap-2">
             <Layers className="w-4 h-4 text-brand-600" />
-            Bulk Listing Templates (Official Meesho Format)
+            Bulk Listing Studio (Step-by-Step)
           </h2>
           <p className="text-xs text-neutral-600 mt-0.5">
-            Fill once, save template, generate variants, and export official 5-sheet <strong>.xlsx</strong> ready to upload on Meesho.
+            1. Category &amp; Meesho Excel → 2. Details &amp; Save Profile (Auto-Fill) → 3. Generate (Max 30) &amp; Download Excel.
           </p>
         </div>
         <a
