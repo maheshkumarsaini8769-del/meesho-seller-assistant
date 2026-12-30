@@ -10,6 +10,7 @@ const topsellerRouter = require('./routes/topseller');
 const syncRouter = require('./routes/sync');
 const authRouter = require('./routes/auth');
 const reconcileRouter = require('./routes/reconcile');
+const toolsRouter = require('./routes/tools');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 8787;
@@ -73,6 +74,7 @@ app.use('/api/image', imageRouter);
 app.use('/api/top-sellers', topsellerRouter);
 app.use('/api/sync', syncRouter);
 app.use('/api/reconcile', reconcileRouter);
+app.use('/api/tools', toolsRouter);
 
 // Global error handler
 app.use((err, req, res, _next) => {

@@ -900,13 +900,55 @@ export function BulkTemplateStudio({ backendUrl, apiKey, onToast }) {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {batch.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setBatch([])}
-                    className="h-9 px-3 rounded-lg border border-neutral-200 text-xs font-medium text-neutral-600 hover:text-red-600"
-                  >
-                    Clear Batch
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBatch((prev) =>
+                          prev.map((r) => ({
+                            ...r,
+                            meeshoPrice: Math.max(1, Math.round((Number(r.meeshoPrice) || 0) * 0.95)),
+                          }))
+                        )
+                      }
+                      className="h-9 px-2.5 rounded-lg border border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
+                      title="Reduce all batch Meesho Prices by 5%"
+                    >
+                      Price -5%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBatch((prev) =>
+                          prev.map((r) => ({
+                            ...r,
+                            meeshoPrice: Math.max(1, (Number(r.meeshoPrice) || 0) - 10),
+                          }))
+                        )
+                      }
+                      className="h-9 px-2.5 rounded-lg border border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
+                      title="Reduce all batch Meesho Prices by ₹10"
+                    >
+                      Price -₹10
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBatch((prev) => prev.map((r) => ({ ...r, inventory: (Number(r.inventory) || 0) + 50 })))
+                      }
+                      className="h-9 px-2.5 rounded-lg border border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
+                      title="Add +50 stock to all batch rows"
+                    >
+                      Stock +50
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBatch([])}
+                      className="h-9 px-3 rounded-lg border border-neutral-200 text-xs font-medium text-neutral-600 hover:text-red-600"
+                    >
+                      Clear Batch
+                    </button>
+                  </>
                 )}
                 <button
                   type="button"

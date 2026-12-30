@@ -11,12 +11,14 @@ import {
   PanelLeftOpen,
   Scale,
   Layers,
+  Wrench,
 } from 'lucide-react';
 
 export const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'reconciliation', label: 'Payment Reconcile', icon: Scale },
   { id: 'bulk-templates', label: 'Bulk Templates', icon: Layers },
+  { id: 'seller-tools', label: 'Seller Toolkit', icon: Wrench },
   { id: 'pnl', label: 'Products / P&L', icon: Package },
   { id: 'top-sellers', label: 'Market Research', icon: TrendingUp },
   { id: 'listing-builder', label: 'Listing Writer', icon: FileSpreadsheet },

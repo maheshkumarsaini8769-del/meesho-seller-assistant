@@ -1,14 +1,19 @@
 const express = require('express');
+const multer = require('multer');
 const { getDb } = require('../db');
 const {
   getPnlReport,
   getReconciliationReport,
   getLogisticsAnalytics,
 } = require('../services/csvParser');
-const { generateListingCopy, answerBusinessQuestion } = require('../services/aiService');
+const { generateListingCopy, answerBusinessQuestion, identifyProductFromImage } = require('../services/aiService');
 const { evaluateAccountHealth } = require('../services/healthService');
 
 const router = express.Router();
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024 },
+});
 
 /**
  * POST /api/ai/listing-copy
@@ -29,6 +34,45 @@ router.post('/listing-copy', async (req, res) => {
     return res.status(400).json({
       ok: false,
       error: err.message || 'AI listing generation failed.',
+    });
+  }
+});
+
+/**
+ * POST /api/ai/photo-to-listing
+ * Photo in -> identifies product & generates { title, description, keywords }.
+ */
+router.post('/photo-to-listing', upload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ ok: false, error: 'Product image file is required (field: file).' });
+    }
+    const { provider, apiKey, hint, category, attributes } = req.body || {};
+    const identified = await identifyProductFromImage({
+      buffer: req.file.buffer,
+      mimeType: req.file.mimetype || 'image/jpeg',
+      hint: hint || '',
+      apiKey,
+    });
+    const summary = `${identified.productName || 'Product'}${identified.keyAttributes?.length ? ` (${identified.keyAttributes.join(', ')})` : ''}`;
+    const listing = await generateListingCopy({
+      provider: provider === 'groq' ? 'groq' : 'gemini',
+      apiKey,
+      productSummary: summary,
+      category: category || identified.category || 'General',
+      attributes: attributes || (identified.keyAttributes || []).join(', '),
+    });
+    return res.json({
+      ok: true,
+      data: {
+        identified,
+        ...listing,
+      },
+    });
+  } catch (err) {
+    return res.status(400).json({
+      ok: false,
+      error: err.message || 'Photo-to-listing generation failed.',
     });
   }
 });

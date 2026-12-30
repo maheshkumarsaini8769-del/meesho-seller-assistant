@@ -17,6 +17,7 @@ const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m
 const AiExpert = lazy(() => import('./pages/AiExpert').then((m) => ({ default: m.AiExpert })));
 const PaymentReconciliation = lazy(() => import('./pages/PaymentReconciliation').then((m) => ({ default: m.PaymentReconciliation })));
 const BulkTemplateStudio = lazy(() => import('./pages/BulkTemplateStudio').then((m) => ({ default: m.BulkTemplateStudio })));
+const SellerTools = lazy(() => import('./pages/SellerTools').then((m) => ({ default: m.SellerTools })));
 
 const IS_LOCALHOST =
   typeof window !== 'undefined' &&
@@ -220,6 +221,14 @@ export default function App() {
 
           {activePage === 'bulk-templates' && (
             <BulkTemplateStudio
+              backendUrl={backendUrl}
+              apiKey={apiKey}
+              onToast={handleToast}
+            />
+          )}
+
+          {activePage === 'seller-tools' && (
+            <SellerTools
               backendUrl={backendUrl}
               apiKey={apiKey}
               onToast={handleToast}
