@@ -50,12 +50,12 @@ export function BottomNav({ activePage, onSelect }) {
       {moreOpen && (
         <div className="md:hidden fixed inset-0 z-50 flex flex-col justify-end bg-neutral-900/40">
           <div
-            className="bg-white rounded-t-md border-t border-neutral-200 p-4 space-y-1 shadow-md"
+            className="bg-white rounded-t-xl border-t border-neutral-200 p-4 shadow-md max-h-[82vh] overflow-y-auto"
             role="dialog"
             aria-label="More navigation options"
           >
-            <div className="flex items-center justify-between pb-2 mb-1 border-b border-neutral-200">
-              <span className="text-[14px] font-semibold text-neutral-900">More Tools</span>
+            <div className="flex items-center justify-between pb-2 mb-3 border-b border-neutral-200">
+              <span className="text-[14px] font-semibold text-neutral-900">All Seller Tools</span>
               <button
                 type="button"
                 onClick={() => setMoreOpen(false)}
@@ -65,28 +65,30 @@ export function BottomNav({ activePage, onSelect }) {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            {MORE_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive = activePage === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    onSelect(item.id);
-                    setMoreOpen(false);
-                  }}
-                  className={`w-full min-h-[44px] flex items-center gap-3 px-3 rounded-sm text-[14px] font-medium ${
-                    isActive
-                      ? 'bg-brand-50 text-brand-600'
-                      : 'text-neutral-700 hover:bg-neutral-100'
-                  }`}
-                >
-                  <Icon className="w-[18px] h-[18px]" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+            <div className="grid grid-cols-2 gap-2">
+              {MORE_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isActive = activePage === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      onSelect(item.id);
+                      setMoreOpen(false);
+                    }}
+                    className={`min-h-[46px] flex items-center gap-2.5 px-3 py-2 rounded-lg border text-left text-[13px] font-medium ${
+                      isActive
+                        ? 'bg-brand-50 border-brand-500 text-brand-700'
+                        : 'bg-neutral-50 border-neutral-200 text-neutral-800 hover:bg-neutral-100'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

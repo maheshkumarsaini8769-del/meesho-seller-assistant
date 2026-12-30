@@ -198,6 +198,32 @@ export default function App() {
         />
 
         <main className="flex-1 p-4 md:p-6 pb-20 md:pb-6 max-w-[1440px] w-full mx-auto">
+          <div className="md:hidden flex items-center gap-2 overflow-x-auto pb-3 mb-3 border-b border-neutral-200 no-scrollbar">
+            {[
+              { id: 'dashboard', label: 'Calculator' },
+              { id: 'label-crop', label: 'Label Crop' },
+              { id: 'fake-scanner', label: 'Fake Order Scan' },
+              { id: 'find-product', label: 'Find My Product' },
+              { id: 'photo-listing', label: 'Photo to Listing' },
+              { id: 'rate-card', label: 'SKU Rate Card' },
+              { id: 'reconciliation', label: 'Reconcile' },
+              { id: 'bulk-templates', label: 'Bulk Excel' },
+            ].map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => handleSelectPage(pill.id)}
+                className={`shrink-0 h-8 px-3 rounded-full text-xs font-semibold border transition ${
+                  activePage === pill.id
+                    ? 'bg-brand-600 border-brand-600 text-white'
+                    : 'bg-white border-neutral-200 text-neutral-700'
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+
           <Suspense
             fallback={
               <div className="p-6 text-sm text-neutral-500">Loading...</div>
