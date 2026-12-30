@@ -92,8 +92,56 @@ async function generateImageVariations(inputBuffer) {
     }).composite([{ input: tightInner, gravity: 'center' }])
   );
 
-  // 2. White Background (1080x1080, crisp 8% white margin)
-  const whiteInner = await sharp(inputBuffer)
+  // 2. White Background (1080x1080, sample outer corners and whiten matching background + 8% margin)
+  let whitenedSrc = trimmedBuffer;
+  try {
+    const { data, info } = await sharp(trimmedBuffer)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const { width, height, channels } = info;
+    const cornerCoords = [
+      [0, 0],
+      [width - 1, 0],
+      [0, height - 1],
+      [width - 1, height - 1],
+    ];
+    let bgR = 0, bgG = 0, bgB = 0;
+    for (const [cx, cy] of cornerCoords) {
+      const idx = (cy * width + cx) * channels;
+      bgR += data[idx];
+      bgG += data[idx + 1];
+      bgB += data[idx + 2];
+    }
+    bgR /= 4; bgG /= 4; bgB /= 4;
+
+    // Check if corners are reasonably uniform (not a busy outdoor scene covering corners)
+    let cornerSpread = 0;
+    for (const [cx, cy] of cornerCoords) {
+      const idx = (cy * width + cx) * channels;
+      cornerSpread += Math.abs(data[idx] - bgR) + Math.abs(data[idx + 1] - bgG) + Math.abs(data[idx + 2] - bgB);
+    }
+    if (cornerSpread / 4 < 90) {
+      const out = Buffer.from(data);
+      const tolSq = 48 * 48;
+      for (let i = 0; i < out.length; i += channels) {
+        const dr = out[i] - bgR;
+        const dg = out[i + 1] - bgG;
+        const db = out[i + 2] - bgB;
+        if (dr * dr + dg * dg + db * db <= tolSq || out[i + 3] < 30) {
+          out[i] = 255;
+          out[i + 1] = 255;
+          out[i + 2] = 255;
+          out[i + 3] = 255;
+        }
+      }
+      whitenedSrc = await sharp(out, { raw: { width, height, channels } }).png().toBuffer();
+    }
+  } catch {
+    whitenedSrc = trimmedBuffer;
+  }
+
+  const whiteInner = await sharp(whitenedSrc)
     .flatten({ background: '#FFFFFF' })
     .resize(910, 910, { fit: 'contain', background: '#FFFFFF' })
     .toBuffer();
