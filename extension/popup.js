@@ -164,3 +164,82 @@ if (pairBtn && pairCodeEl) {
     }
   });
 }
+
+const WEB_APP_URL = 'https://meesho-seller-dashboard.vercel.app';
+document.querySelectorAll('.open-web-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const hash = btn.getAttribute('data-hash') || 'dashboard';
+    chrome.tabs.create({ url: `${WEB_APP_URL}/#${hash}` });
+  });
+});
+
+const rankBtn = document.getElementById('rank-btn');
+const rankResultEl = document.getElementById('rank-result');
+if (rankBtn && rankResultEl) {
+  rankBtn.addEventListener('click', async () => {
+    clearError();
+    const keyword = (document.getElementById('rankKeyword')?.value || '').trim();
+    const target = (document.getElementById('rankTarget')?.value || '').trim();
+    if (!keyword) {
+      showError('Enter a search keyword first.');
+      return;
+    }
+    const backendUrl = (document.getElementById('backendUrl')?.value || DEFAULTS.backendUrl).trim().replace(/\/+$/, '');
+    rankBtn.disabled = true;
+    rankBtn.textContent = '...';
+    try {
+      const body = { keyword };
+      if (/^\d+$/.test(target)) body.productId = target;
+      else if (target) body.sellerName = target;
+      const res = await fetch(`${backendUrl}/api/tools/find-my-product`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) throw new Error((json && json.error) || 'Rank check failed');
+      const d = json.data;
+      rankResultEl.style.display = 'block';
+      rankResultEl.textContent = d.found
+        ? `Rank #${d.rank} (Page ${d.pageEstimate}) · Avg ₹${d.marketBenchmark?.avgPrice || 0}`
+        : `Scanned ${d.totalScanned} results (Not in top ${d.totalScanned}) · Avg ₹${d.marketBenchmark?.avgPrice || 0}`;
+    } catch (err) {
+      showError(err.message || 'Rank check failed.');
+    } finally {
+      rankBtn.disabled = false;
+      rankBtn.textContent = 'Check';
+    }
+  });
+}
+
+const quickAiBtn = document.getElementById('quick-ai-btn');
+const quickAiResultEl = document.getElementById('quick-ai-result');
+if (quickAiBtn && quickAiResultEl) {
+  quickAiBtn.addEventListener('click', async () => {
+    clearError();
+    const question = (document.getElementById('quickAiQuestion')?.value || '').trim();
+    if (!question) {
+      showError('Enter a question for AI Assistant.');
+      return;
+    }
+    const backendUrl = (document.getElementById('backendUrl')?.value || DEFAULTS.backendUrl).trim().replace(/\/+$/, '');
+    quickAiBtn.disabled = true;
+    quickAiBtn.textContent = '...';
+    try {
+      const res = await fetch(`${backendUrl}/api/ai/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, provider: 'gemini' }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) throw new Error((json && json.error) || 'AI request failed');
+      quickAiResultEl.style.display = 'block';
+      quickAiResultEl.textContent = json.data?.answer || 'No response.';
+    } catch (err) {
+      showError(err.message || 'AI request failed.');
+    } finally {
+      quickAiBtn.disabled = false;
+      quickAiBtn.textContent = 'Ask';
+    }
+  });
+}

@@ -139,7 +139,36 @@
   </style>
 </head>
 <body>
-  <h1>Settings</h1>
+  <h1>Meesho Seller Assistant</h1>
+
+  <div class="group">
+    <div class="group-title">Seller Toolkit</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
+      <button type="button" class="open-web-btn" data-hash="seller-tools" style="height:32px;border:1px solid #CBD5E1;border-radius:6px;background:#F8FAFC;font-size:11px;font-weight:600;cursor:pointer;color:#0F172A;">Label Crop / Scanner</button>
+      <button type="button" class="open-web-btn" data-hash="bulk-templates" style="height:32px;border:1px solid #CBD5E1;border-radius:6px;background:#F8FAFC;font-size:11px;font-weight:600;cursor:pointer;color:#0F172A;">Bulk Templates</button>
+      <button type="button" class="open-web-btn" data-hash="reconciliation" style="height:32px;border:1px solid #CBD5E1;border-radius:6px;background:#F8FAFC;font-size:11px;font-weight:600;cursor:pointer;color:#0F172A;">Payment Reconcile</button>
+      <button type="button" class="open-web-btn" data-hash="ai-expert" style="height:32px;border:1px solid #CBD5E1;border-radius:6px;background:#F8FAFC;font-size:11px;font-weight:600;cursor:pointer;color:#0F172A;">Business Assistant</button>
+    </div>
+
+    <div class="field">
+      <label for="rankKeyword">Find My Product (Search Rank)</label>
+      <div style="display:flex;gap:6px;">
+        <input id="rankKeyword" type="text" placeholder="Keyword e.g. cotton kurti" style="height:32px;font-size:12px;" />
+        <input id="rankTarget" type="text" placeholder="ID/Seller" style="width:92px;height:32px;font-size:12px;" />
+        <button type="button" id="rank-btn" style="padding:0 10px;border:none;border-radius:6px;background:#0F766E;color:#fff;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">Check</button>
+      </div>
+      <div id="rank-result" style="margin-top:6px;font-size:11px;color:#334155;display:none;background:#F1F5F9;padding:6px 8px;border-radius:6px;"></div>
+    </div>
+
+    <div class="field">
+      <label for="quickAiQuestion">Quick AI Assistant</label>
+      <div style="display:flex;gap:6px;">
+        <input id="quickAiQuestion" type="text" placeholder="Ask about orders, RTO, profit..." style="height:32px;font-size:12px;" />
+        <button type="button" id="quick-ai-btn" style="padding:0 10px;border:none;border-radius:6px;background:#0F172A;color:#fff;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">Ask</button>
+      </div>
+      <div id="quick-ai-result" style="margin-top:6px;font-size:11px;color:#334155;display:none;background:#F1F5F9;padding:6px 8px;border-radius:6px;max-height:110px;overflow-y:auto;white-space:pre-wrap;"></div>
+    </div>
+  </div>
 
   <form id="settings-form" novalidate>
     <div class="group">
