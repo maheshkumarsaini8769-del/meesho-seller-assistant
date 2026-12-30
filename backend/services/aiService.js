@@ -86,8 +86,8 @@ async function requestGemini(apiKey, prompt, { jsonMode = false, inlineParts = [
       model
     )}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const generationConfig = jsonMode
-      ? { temperature: 0.5, responseMimeType: 'application/json' }
-      : { temperature: 0.4 };
+      ? { temperature: 0.5, maxOutputTokens: 1024, responseMimeType: 'application/json' }
+      : { temperature: 0.4, maxOutputTokens: 1024 };
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
@@ -104,9 +104,16 @@ async function requestGemini(apiKey, prompt, { jsonMode = false, inlineParts = [
 
       const json = await res.json().catch(() => null);
       if (res.ok) {
-        return json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const text = (json?.candidates?.[0]?.content?.parts || [])
+          .filter((p) => !p.thought && typeof p.text === 'string')
+          .map((p) => p.text)
+          .join('')
+          .trim();
+        if (text) return text;
+        lastError = new Error('Gemini returned empty response.');
+      } else {
+        lastError = new Error(json?.error?.message || `Gemini API HTTP ${res.status}`);
       }
-      lastError = new Error(json?.error?.message || `Gemini API HTTP ${res.status}`);
     } catch (err) {
       lastError = err;
     } finally {
@@ -295,9 +302,12 @@ async function answerBusinessQuestion({ question, dbContext, provider = 'gemini'
   const groqKey = (provider === 'groq' && apiKey && String(apiKey).trim()) || process.env.GROQ_API_KEY || '';
 
   const prompt = [
-    'You are a Meesho Seller Business Analyst.',
-    'Answer the seller question concisely in Hinglish using ONLY the grounded database metrics below.',
-    'If the database has 0 orders, tell the seller to upload an Orders/Payments CSV/Excel first. Never invent numbers.',
+    'You are a practical Meesho Seller Business Analyst.',
+    'Answer the seller question clearly in Hinglish using structured bullet points.',
+    'Rules:',
+    '1. For account numbers (orders, revenue, profit, SKUs, RTO, settlements), cite ONLY the grounded DATABASE CONTEXT below. Never invent numbers.',
+    '2. If the user asks a general Meesho strategy/RTO/SEO/ads question (like how to reduce returns or grow orders), give 3-5 actionable Meesho seller tips even if current orders/RTO are 0.',
+    '3. If the user asks about their own sales/profit/settlements and totalOrders is 0, clearly tell them to upload their Orders/Payments CSV/Excel first.',
     '',
     'DATABASE CONTEXT (JSON):',
     JSON.stringify(dbContext),
@@ -326,7 +336,7 @@ async function answerBusinessQuestion({ question, dbContext, provider = 'gemini'
     }
   }
 
-  if (!answer || !answer.trim()) {
+  if (!answer || answer.trim().length < 24) {
     answer = buildDbFallbackAnswer(question, dbContext);
   }
 
