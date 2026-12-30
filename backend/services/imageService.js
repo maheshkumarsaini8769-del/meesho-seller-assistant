@@ -48,7 +48,7 @@ async function estimateSubjectBoxRatio(inputBuffer) {
   try {
     const trimmed = await sharp(inputBuffer)
       .flatten({ background: '#FFFFFF' })
-      .trim({ threshold: 18 })
+      .trim({ threshold: 35 })
       .toBuffer({ resolveWithObject: true });
 
     const trimmedArea = (trimmed.info.width || 1) * (trimmed.info.height || 1);
@@ -56,13 +56,112 @@ async function estimateSubjectBoxRatio(inputBuffer) {
     return {
       subjectBoxRatio: round2(ratio),
       trimmedBuffer: trimmed.data,
+      origWidth: meta.width || trimmed.info.width || 1,
+      origHeight: meta.height || trimmed.info.height || 1,
     };
   } catch {
     return {
       subjectBoxRatio: 0.75,
       trimmedBuffer: inputBuffer,
+      origWidth: meta.width || 1,
+      origHeight: meta.height || 1,
     };
   }
+}
+
+/**
+ * Edge-connected BFS background whitening: removes outer background (even with shadows/gradients)
+ * without touching light-colored areas inside the product itself.
+ */
+async function whitenOuterBackground(inputBuffer) {
+  const { data, info } = await sharp(inputBuffer)
+    .flatten({ background: '#FFFFFF' })
+    .resize(720, 720, { fit: 'inside', withoutEnlargement: true })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  const { width, height, channels } = info;
+  const total = width * height;
+  if (total < 16) return inputBuffer;
+
+  // Sample border pixels to find median background color
+  const rs = [], gs = [], bs = [];
+  for (let x = 0; x < width; x += Math.max(1, Math.floor(width / 20))) {
+    for (const y of [0, height - 1]) {
+      const idx = (y * width + x) * channels;
+      rs.push(data[idx]); gs.push(data[idx + 1]); bs.push(data[idx + 2]);
+    }
+  }
+  for (let y = 0; y < height; y += Math.max(1, Math.floor(height / 20))) {
+    for (const x of [0, width - 1]) {
+      const idx = (y * width + x) * channels;
+      rs.push(data[idx]); gs.push(data[idx + 1]); bs.push(data[idx + 2]);
+    }
+  }
+  const median = (arr) => {
+    const s = [...arr].sort((a, b) => a - b);
+    return s[Math.floor(s.length / 2)] || 255;
+  };
+  const bgR = median(rs);
+  const bgG = median(gs);
+  const bgB = median(bs);
+
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let head = 0;
+  let tail = 0;
+
+  const tolSq = 68 * 68;
+  const isBgLike = (p) => {
+    const idx = p * channels;
+    const dr = data[idx] - bgR;
+    const dg = data[idx + 1] - bgG;
+    const db = data[idx + 2] - bgB;
+    return dr * dr + dg * dg + db * db <= tolSq;
+  };
+
+  const pushIfBg = (p) => {
+    if (!visited[p] && isBgLike(p)) {
+      visited[p] = 1;
+      queue[tail++] = p;
+    }
+  };
+
+  for (let x = 0; x < width; x += 1) {
+    pushIfBg(x);
+    pushIfBg((height - 1) * width + x);
+  }
+  for (let y = 1; y < height - 1; y += 1) {
+    pushIfBg(y * width);
+    pushIfBg(y * width + (width - 1));
+  }
+
+  while (head < tail) {
+    const p = queue[head++];
+    const x = p % width;
+    const y = (p - x) / width;
+    if (x > 0) pushIfBg(p - 1);
+    if (x + 1 < width) pushIfBg(p + 1);
+    if (y > 0) pushIfBg(p - width);
+    if (y + 1 < height) pushIfBg(p + width);
+  }
+
+  const out = Buffer.from(data);
+  for (let p = 0; p < total; p += 1) {
+    if (visited[p]) {
+      const idx = p * channels;
+      out[idx] = 255;
+      out[idx + 1] = 255;
+      out[idx + 2] = 255;
+      out[idx + 3] = 255;
+    }
+  }
+
+  return sharp(out, { raw: { width, height, channels } })
+    .trim({ threshold: 12 })
+    .png()
+    .toBuffer();
 }
 
 /**
@@ -75,10 +174,26 @@ async function generateImageVariations(inputBuffer) {
 
   const { subjectBoxRatio, trimmedBuffer } = await estimateSubjectBoxRatio(inputBuffer);
 
-  // 1. Tight Crop (1080x1080, minimal 2% border around trimmed subject)
-  const tightInner = await sharp(trimmedBuffer)
+  // 1. Tight Crop (1080x1080, zoomed subject with minimal 2% border)
+  let tightSrc = trimmedBuffer;
+  if (subjectBoxRatio > 0.9) {
+    const m = await sharp(trimmedBuffer).metadata();
+    if (m.width > 100 && m.height > 100) {
+      const cropW = Math.round(m.width * 0.86);
+      const cropH = Math.round(m.height * 0.86);
+      tightSrc = await sharp(trimmedBuffer)
+        .extract({
+          left: Math.round((m.width - cropW) / 2),
+          top: Math.round((m.height - cropH) / 2),
+          width: cropW,
+          height: cropH,
+        })
+        .toBuffer();
+    }
+  }
+  const tightInner = await sharp(tightSrc)
     .flatten({ background: '#FFFFFF' })
-    .resize(1036, 1036, { fit: 'contain', background: '#FFFFFF' })
+    .resize(1040, 1040, { fit: 'contain', background: '#FFFFFF' })
     .toBuffer();
 
   const tightBuf = await encodeUnderLimit(
@@ -92,51 +207,10 @@ async function generateImageVariations(inputBuffer) {
     }).composite([{ input: tightInner, gravity: 'center' }])
   );
 
-  // 2. White Background (1080x1080, sample outer corners and whiten matching background + 8% margin)
+  // 2. White Background (1080x1080, edge-connected BFS background whitening + 8% margin)
   let whitenedSrc = trimmedBuffer;
   try {
-    const { data, info } = await sharp(trimmedBuffer)
-      .ensureAlpha()
-      .raw()
-      .toBuffer({ resolveWithObject: true });
-    const { width, height, channels } = info;
-    const cornerCoords = [
-      [0, 0],
-      [width - 1, 0],
-      [0, height - 1],
-      [width - 1, height - 1],
-    ];
-    let bgR = 0, bgG = 0, bgB = 0;
-    for (const [cx, cy] of cornerCoords) {
-      const idx = (cy * width + cx) * channels;
-      bgR += data[idx];
-      bgG += data[idx + 1];
-      bgB += data[idx + 2];
-    }
-    bgR /= 4; bgG /= 4; bgB /= 4;
-
-    // Check if corners are reasonably uniform (not a busy outdoor scene covering corners)
-    let cornerSpread = 0;
-    for (const [cx, cy] of cornerCoords) {
-      const idx = (cy * width + cx) * channels;
-      cornerSpread += Math.abs(data[idx] - bgR) + Math.abs(data[idx + 1] - bgG) + Math.abs(data[idx + 2] - bgB);
-    }
-    if (cornerSpread / 4 < 90) {
-      const out = Buffer.from(data);
-      const tolSq = 48 * 48;
-      for (let i = 0; i < out.length; i += channels) {
-        const dr = out[i] - bgR;
-        const dg = out[i + 1] - bgG;
-        const db = out[i + 2] - bgB;
-        if (dr * dr + dg * dg + db * db <= tolSq || out[i + 3] < 30) {
-          out[i] = 255;
-          out[i + 1] = 255;
-          out[i + 2] = 255;
-          out[i + 3] = 255;
-        }
-      }
-      whitenedSrc = await sharp(out, { raw: { width, height, channels } }).png().toBuffer();
-    }
+    whitenedSrc = await whitenOuterBackground(inputBuffer);
   } catch {
     whitenedSrc = trimmedBuffer;
   }

@@ -135,6 +135,10 @@ export function BulkTemplateStudio({ backendUrl, apiKey, onToast }) {
   const [templateInfo, setTemplateInfo] = useState(null);
   const [inspectingTemplate, setInspectingTemplate] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [wizardStep, setWizardStep] = useState(1);
+  const [selectedCategory, setSelectedCategory] = useState('Women Kurtis');
+  const [listingCount, setListingCount] = useState(10);
+  const [selectedProfileId, setSelectedProfileId] = useState(() => loadTemplates(getUserStorageKey())[0]?.id || '');
 
   useEffect(() => {
     try {
@@ -298,6 +302,43 @@ export function BulkTemplateStudio({ backendUrl, apiKey, onToast }) {
     });
   };
 
+  const handleGenerateCountListings = () => {
+    if (!form.productName.trim()) {
+      onToast({ variant: 'error', message: 'Step 2 me Product Name fill karein.' });
+      return;
+    }
+    const count = Math.min(30, Math.max(1, Number(listingCount) || 1));
+    const colors = bulkColors.split(',').map((s) => s.trim()).filter(Boolean);
+    const variations = bulkVariations.split(',').map((s) => s.trim()).filter(Boolean);
+    const prefix = (skuPrefix || form.skuId || 'SKU').trim().toUpperCase();
+    const generated = [];
+    for (let i = 0; i < count; i += 1) {
+      const color = colors.length ? colors[i % colors.length] : form.color || 'Multicolour';
+      const variation = variations.length ? variations[Math.floor(i / Math.max(1, colors.length)) % variations.length] : form.variation || 'Free Size';
+      const num = String(i + 1).padStart(2, '0');
+      generated.push({
+        ...form,
+        category: selectedCategory,
+        color,
+        variation,
+        skuId: `${prefix}-${num}`,
+        _rowId: crypto.randomUUID(),
+      });
+    }
+    setBatch(generated);
+    onToast({
+      variant: 'success',
+      message: `${generated.length} listings generate ho gayi (Max 30)! Ab Download Excel dabao.`,
+    });
+  };
+
+  const handleSmartDownloadExcel = () => {
+    if (uploadedTemplate) {
+      return handleExportIntoUploadedTemplate();
+    }
+    return handleExportBuiltInTemplate();
+  };
+
   const getRowsForExport = () => (batch.length > 0 ? batch : form.productName.trim() ? [form] : []);
 
   const downloadBlob = (blob, filename) => {
@@ -410,6 +451,172 @@ export function BulkTemplateStudio({ backendUrl, apiKey, onToast }) {
           Download Official Sample
         </a>
       </div>
+
+      {/* 3-Step Guided Bulk Listing Wizard */}
+      <Card className="border-brand-200 bg-brand-50/20">
+        <div className="flex flex-wrap items-center gap-2 mb-4 pb-3 border-b border-neutral-200">
+          {[
+            { step: 1, label: '1. Category & Meesho Excel' },
+            { step: 2, label: '2. Details & Auto-Fill Profile' },
+            { step: 3, label: '3. Generate (Max 30) & Download' },
+          ].map((item) => (
+            <button
+              key={item.step}
+              type="button"
+              onClick={() => setWizardStep(item.step)}
+              className={`h-8 px-3 rounded-full text-xs font-semibold transition ${
+                wizardStep === item.step
+                  ? 'bg-brand-600 text-white'
+                  : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        {wizardStep === 1 && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+            <label className="block">
+              <span className={labelCls}>Step 1A: Select Category</span>
+              <select
+                value={selectedCategory}
+                onChange={(e) => setSelectedCategory(e.target.value)}
+                className={inputCls}
+              >
+                <option value="Women Kurtis">Women Kurtis</option>
+                <option value="Sarees">Sarees</option>
+                <option value="Night Lights">Night Lights</option>
+                <option value="Artificial Jewellery">Artificial Jewellery</option>
+                <option value="Hair Accessories">Hair Accessories</option>
+                <option value="Bedsheets">Bedsheets</option>
+                <option value="Men T-Shirts">Men T-Shirts</option>
+                <option value="Other">Other / General</option>
+              </select>
+            </label>
+
+            <div>
+              <span className={labelCls}>Step 1B: Meesho Sample Excel (.xlsx) Upload</span>
+              <label className="flex items-center justify-center gap-2 h-9 px-3 rounded-lg border-2 border-dashed border-neutral-300 hover:border-brand-500 bg-white text-xs font-medium text-neutral-700 cursor-pointer">
+                <UploadCloud className="w-4 h-4 text-brand-600 shrink-0" />
+                <span className="truncate">
+                  {uploadedTemplate ? uploadedTemplate.name : 'Upload Meesho .xlsx (Optional)'}
+                </span>
+                <input
+                  type="file"
+                  accept=".xlsx"
+                  className="sr-only"
+                  onChange={(e) => handleTemplateFileSelected(e.target.files?.[0] || null)}
+                />
+              </label>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setWizardStep(2)}
+              className="h-9 px-5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition"
+            >
+              Next: Fill Details →
+            </button>
+          </div>
+        )}
+
+        {wizardStep === 2 && (
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="block">
+                <span className={labelCls}>Saved Profile (1-Click Auto-Fill)</span>
+                <select
+                  value={selectedProfileId}
+                  onChange={(e) => setSelectedProfileId(e.target.value)}
+                  className="h-9 px-2.5 rounded-lg border border-neutral-200 text-xs bg-white min-w-[180px]"
+                >
+                  {templates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.templateName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  const tpl = templates.find((t) => t.id === selectedProfileId) || templates[0];
+                  if (tpl) handleLoadTemplate(tpl);
+                }}
+                className="h-9 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+              >
+                Auto-Fill Form
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveTemplate}
+                className="h-9 px-4 rounded-lg border border-brand-600 text-brand-700 bg-white hover:bg-brand-50 text-xs font-semibold"
+              >
+                Save Profile
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setWizardStep(1)}
+                className="h-9 px-3 rounded-lg border border-neutral-200 bg-white text-xs font-medium text-neutral-700"
+              >
+                ← Back
+              </button>
+              <button
+                type="button"
+                onClick={() => setWizardStep(3)}
+                className="h-9 px-5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold"
+              >
+                Next: Generate (Max 30) →
+              </button>
+            </div>
+          </div>
+        )}
+
+        {wizardStep === 3 && (
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="block">
+                <span className={labelCls}>Kitni Listings Banani Hain? (Max 30)</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="30"
+                  value={listingCount}
+                  onChange={(e) => setListingCount(Math.min(30, Math.max(1, Number(e.target.value) || 1)))}
+                  className="w-32 h-9 px-2.5 rounded-lg border border-neutral-200 text-xs bg-white"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={handleGenerateCountListings}
+                className="h-9 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold"
+              >
+                Generate {Math.min(30, Math.max(1, Number(listingCount) || 1))} Listings
+              </button>
+              <button
+                type="button"
+                onClick={handleSmartDownloadExcel}
+                disabled={exporting}
+                className="inline-flex items-center gap-1.5 h-9 px-5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold disabled:opacity-50"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {exporting ? 'Preparing...' : 'Download Excel (.xlsx)'}
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setWizardStep(2)}
+              className="h-9 px-3 rounded-lg border border-neutral-200 bg-white text-xs font-medium text-neutral-700"
+            >
+              ← Back to Details
+            </button>
+          </div>
+        )}
+      </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Sidebar: Saved Templates */}
