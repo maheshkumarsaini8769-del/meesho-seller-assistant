@@ -11,6 +11,9 @@ import {
   CheckCircle2,
   AlertTriangle,
   ExternalLink,
+  Tag,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import { Card } from '../components/Card';
 import { Badge } from '../components/Badge';
@@ -20,6 +23,7 @@ const TABS = [
   { id: 'fake-scanner', label: 'Fake Order Scanner', icon: ShieldAlert },
   { id: 'find-product', label: 'Find My Product', icon: Search },
   { id: 'photo-listing', label: 'Photo to Listing', icon: Camera },
+  { id: 'rate-card', label: 'SKU & Rate Card', icon: Tag },
 ];
 
 export function SellerTools({ backendUrl, apiKey, onToast }) {
@@ -49,6 +53,81 @@ export function SellerTools({ backendUrl, apiKey, onToast }) {
   const [photoHint, setPhotoHint] = useState('');
   const [photoLoading, setPhotoLoading] = useState(false);
   const [photoResult, setPhotoResult] = useState(null);
+
+  // SKU & Rate Card state
+  const [rateCard, setRateCard] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('meesho_sku_rate_card') || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+  const [newSku, setNewSku] = useState({
+    sku: '',
+    productName: '',
+    costPrice: '',
+    packagingCost: 15,
+    gstPct: 5,
+    shippingSlab: 65,
+    targetMarginPct: 20,
+  });
+
+  const saveRateCard = (next) => {
+    setRateCard(next);
+    try {
+      localStorage.setItem('meesho_sku_rate_card', JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleAddRateSku = (e) => {
+    e.preventDefault();
+    if (!newSku.sku.trim() || newSku.costPrice === '') {
+      onToast?.({ variant: 'error', message: 'SKU aur Cost Price daalna zaroori hai.' });
+      return;
+    }
+    const cost = Number(newSku.costPrice) || 0;
+    const pkg = Number(newSku.packagingCost) || 0;
+    const ship = Number(newSku.shippingSlab) || 0;
+    const gst = Number(newSku.gstPct) || 0;
+    const margin = Number(newSku.targetMarginPct) || 0;
+    const baseCost = cost + pkg + ship * (1 + gst / 100);
+    const recPrice = margin < 90 ? Math.ceil(baseCost / (1 - margin / 100)) : Math.ceil(baseCost * 1.5);
+    const entry = {
+      id: `rc-${Date.now()}`,
+      sku: newSku.sku.trim(),
+      productName: newSku.productName.trim() || newSku.sku.trim(),
+      costPrice: cost,
+      packagingCost: pkg,
+      gstPct: gst,
+      shippingSlab: ship,
+      targetMarginPct: margin,
+      breakEvenPrice: Math.ceil(baseCost),
+      recommendedPrice: recPrice,
+      estProfit: Math.round(recPrice - baseCost),
+    };
+    saveRateCard([entry, ...rateCard.filter((r) => r.sku.toLowerCase() !== entry.sku.toLowerCase())]);
+    setNewSku({ ...newSku, sku: '', productName: '', costPrice: '' });
+    onToast?.({ variant: 'success', message: `Saved rate card for ${entry.sku}` });
+  };
+
+  const handleExportRateCsv = () => {
+    if (!rateCard.length) return;
+    const headers = ['SKU', 'Product Name', 'Cost Price', 'Packaging Cost', 'GST %'];
+    const rows = rateCard.map((r) => [r.sku, `"${(r.productName || '').replace(/"/g, '""')}"`, r.costPrice, r.packagingCost, r.gstPct]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'sku-cost-rate-card.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
 
   const authHeaders = () => {
     const h = {};
@@ -671,6 +750,150 @@ export function SellerTools({ backendUrl, apiKey, onToast }) {
                     ))}
                   </div>
                 </div>
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {/* Tab 5: SKU & Rate Card */}
+      {activeTab === 'rate-card' && (
+        <div className="space-y-4">
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 className="text-sm font-semibold text-neutral-900">SKU &amp; Rate Card</h3>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  Save SKU costs, packaging &amp; shipping slab to calculate Break-Even &amp; Target Selling Price, or export SKU Cost CSV for Payment Reconciliation.
+                </p>
+              </div>
+              {rateCard.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleExportRateCsv}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-neutral-300 bg-white hover:bg-neutral-50 text-xs font-semibold text-neutral-800"
+                >
+                  <Download className="w-3.5 h-3.5 text-brand-600" />
+                  Export SKU Cost CSV
+                </button>
+              )}
+            </div>
+
+            <form onSubmit={handleAddRateSku} className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 items-end">
+              <label className="block">
+                <span className="block text-[11px] font-medium text-neutral-700 mb-1">SKU *</span>
+                <input
+                  type="text"
+                  value={newSku.sku}
+                  onChange={(e) => setNewSku((s) => ({ ...s, sku: e.target.value }))}
+                  placeholder="KURTI-01"
+                  className="w-full h-9 px-2.5 rounded-lg border border-neutral-200 text-xs"
+                />
+              </label>
+              <label className="block sm:col-span-2">
+                <span className="block text-[11px] font-medium text-neutral-700 mb-1">Product Name</span>
+                <input
+                  type="text"
+                  value={newSku.productName}
+                  onChange={(e) => setNewSku((s) => ({ ...s, productName: e.target.value }))}
+                  placeholder="Cotton Kurti Red"
+                  className="w-full h-9 px-2.5 rounded-lg border border-neutral-200 text-xs"
+                />
+              </label>
+              <label className="block">
+                <span className="block text-[11px] font-medium text-neutral-700 mb-1">Cost (₹) *</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={newSku.costPrice}
+                  onChange={(e) => setNewSku((s) => ({ ...s, costPrice: e.target.value }))}
+                  placeholder="180"
+                  className="w-full h-9 px-2.5 rounded-lg border border-neutral-200 text-xs"
+                />
+              </label>
+              <label className="block">
+                <span className="block text-[11px] font-medium text-neutral-700 mb-1">Pkg + Ship (₹)</span>
+                <div className="flex gap-1">
+                  <input
+                    type="number"
+                    min="0"
+                    value={newSku.packagingCost}
+                    onChange={(e) => setNewSku((s) => ({ ...s, packagingCost: e.target.value }))}
+                    title="Packaging"
+                    className="w-1/2 h-9 px-2 rounded-lg border border-neutral-200 text-xs"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    value={newSku.shippingSlab}
+                    onChange={(e) => setNewSku((s) => ({ ...s, shippingSlab: e.target.value }))}
+                    title="Shipping Slab"
+                    className="w-1/2 h-9 px-2 rounded-lg border border-neutral-200 text-xs"
+                  />
+                </div>
+              </label>
+              <label className="block">
+                <span className="block text-[11px] font-medium text-neutral-700 mb-1">Target Margin %</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="85"
+                  value={newSku.targetMarginPct}
+                  onChange={(e) => setNewSku((s) => ({ ...s, targetMarginPct: e.target.value }))}
+                  className="w-full h-9 px-2.5 rounded-lg border border-neutral-200 text-xs"
+                />
+              </label>
+              <button
+                type="submit"
+                className="inline-flex items-center justify-center gap-1 h-9 px-3 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add SKU
+              </button>
+            </form>
+          </Card>
+
+          <Card>
+            {rateCard.length === 0 ? (
+              <div className="text-xs text-neutral-500 py-6 text-center">
+                No SKUs saved yet. Add your first SKU above to track Break-Even &amp; Target Selling Price.
+              </div>
+            ) : (
+              <div className="overflow-x-auto border border-neutral-200 rounded-md">
+                <table className="w-full text-xs">
+                  <thead className="bg-neutral-50 border-b border-neutral-200 text-left uppercase text-neutral-500">
+                    <tr>
+                      <th className="px-3 py-2">SKU</th>
+                      <th className="px-3 py-2">Product</th>
+                      <th className="px-3 py-2 text-right">Cost + Pkg</th>
+                      <th className="px-3 py-2 text-right">Break-Even</th>
+                      <th className="px-3 py-2 text-right">Rec. Price</th>
+                      <th className="px-3 py-2 text-right">Est. Profit</th>
+                      <th className="px-3 py-2"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-200/70">
+                    {rateCard.map((r) => (
+                      <tr key={r.id} className="hover:bg-neutral-50">
+                        <td className="px-3 py-2 font-semibold text-neutral-900">{r.sku}</td>
+                        <td className="px-3 py-2 text-neutral-700">{r.productName}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">₹{r.costPrice} + ₹{r.packagingCost}</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-neutral-600">₹{r.breakEvenPrice}</td>
+                        <td className="px-3 py-2 text-right tabular-nums font-bold text-brand-700">₹{r.recommendedPrice}</td>
+                        <td className="px-3 py-2 text-right tabular-nums font-semibold text-emerald-700">₹{r.estProfit}</td>
+                        <td className="px-3 py-2 text-right">
+                          <button
+                            type="button"
+                            onClick={() => saveRateCard(rateCard.filter((x) => x.id !== r.id))}
+                            className="text-neutral-400 hover:text-red-600"
+                            title="Delete"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </Card>
