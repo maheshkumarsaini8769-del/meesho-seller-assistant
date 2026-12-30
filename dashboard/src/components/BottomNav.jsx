@@ -10,6 +10,7 @@ import {
   Settings,
   Scale,
   Layers,
+  Wrench,
   X,
 } from 'lucide-react';
 
@@ -21,6 +22,7 @@ const PRIMARY_MOBILE_TABS = [
 ];
 
 const MORE_ITEMS = [
+  { id: 'seller-tools', label: 'Seller Toolkit', icon: Wrench },
   { id: 'reconciliation', label: 'Payment Reconcile', icon: Scale },
   { id: 'bulk-templates', label: 'Bulk Templates', icon: Layers },
   { id: 'listing-builder', label: 'Listing Writer', icon: FileSpreadsheet },
